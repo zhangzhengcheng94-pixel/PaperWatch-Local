@@ -191,7 +191,7 @@ async function dashboardTest() {
     assert.equal(await p.locator("article").count(), 4);
     if (process.env.DOCS) await p.screenshot({ path: "docs/en.png" });
     await p.click("#lang");
-    await p.getByText("我的投稿").waitFor();
+    await p.getByText("我的投稿", { exact: true }).waitFor();
     if (process.env.DOCS) await p.screenshot({ path: "docs/zh.png" });
     await p.click("#mask");
     await p.getByText("显示详情", { exact: true }).waitFor();
@@ -321,7 +321,7 @@ async function networkTest(src) {
       patched,
   );
   const { c, p, w, view } = await launch(src);
-  async function capture() {
+  async function capture(keepOpen = false) {
     const portal = await c.newPage();
     await portal.goto(url);
     const opening = c.waitForEvent("page");
@@ -337,6 +337,7 @@ async function networkTest(src) {
       await page.innerText("#capture"),
       /Do not import|Not stored/,
     );
+    if (keepOpen) return { portal, page };
     await portal.close();
     return page;
   }
@@ -449,7 +450,7 @@ async function networkTest(src) {
     assert.equal(paused.history.at(-1).text, "Minor Revision");
     pageHTML = '<input type="password">' + table("Rejected", "Rejected");
     await p.click("#lang");
-    await p.getByText("我的投稿").waitFor();
+    await p.getByText("我的投稿", { exact: true }).waitFor();
     await row.getByText("立即查询", { exact: true }).click();
     const login = await until(p, (s) => s.some((x) => x.problem === "login"));
     assert.equal(login.find((x) => x.id === "EX-123").history.length, 2);
@@ -462,6 +463,70 @@ async function networkTest(src) {
       /EX-12|Fictional|journal.example.invalid|Minor Revision/,
     );
     assert.equal(c.pages().filter((page) => page.url() === url).length, 0);
+    // Bind only to the original document. No polling request, refresh, or persistent tab address.
+    pageHTML = table("With Editor", "Under Review").replaceAll(
+      "EX-12",
+      "XW-42",
+    );
+    const { portal, page } = await capture(true);
+    await page
+      .locator("#capture .between")
+      .filter({ hasText: "XW-42 ·" })
+      .getByRole("button")
+      .click();
+    await page.fill("#url", "");
+    await page.fill("#journal", "Fictional bulletin");
+    await page.fill("#submitted", dateKey());
+    await page.check("#live");
+    await page.click("#save");
+    await page.locator("#editor").waitFor({ state: "hidden" });
+    await page.getByText("当前页跟踪中", { exact: true }).waitFor();
+    const snapshot = visits;
+    const original = (await state(p)).find((x) => x.id === "XW-42");
+    assert.equal(original.url, "");
+    assert.equal(original.auto, false);
+    assert.doesNotMatch(
+      JSON.stringify(original),
+      /documentId|journal.example.invalid|tabId/,
+    );
+    await portal
+      .locator("tr")
+      .nth(1)
+      .locator("td")
+      .last()
+      .evaluate((el) => (el.textContent = "Under Review"));
+    await runAlarm();
+    await until(p, (s) =>
+      s.some(
+        (x) => x.id === "XW-42" && x.history.at(-1).text === "Under Review",
+      ),
+    );
+    assert.equal(visits, snapshot);
+    await portal.evaluate(() => history.pushState({}, "", "/another-journal"));
+    await portal
+      .locator("tr")
+      .nth(1)
+      .locator("td")
+      .last()
+      .evaluate((el) => (el.textContent = "Rejected"));
+    await runAlarm();
+    const ended = await until(p, (s) =>
+      s.some((x) => x.problem === "liveEnded"),
+    );
+    assert.equal(
+      ended.find((x) => x.id === "XW-42").history.at(-1).text,
+      "Under Review",
+    );
+    assert.deepEqual(
+      await w.evaluate(() => chrome.storage.session.get(null)),
+      {},
+    );
+    assert.equal(visits, snapshot);
+    await portal.close();
+    await page.close();
+    console.log(
+      "Open-tab observation passed. No reload, SPA navigation detached and no temporary identifiers persisted.",
+    );
     console.log(
       "Manual online check, no duplicate notice, terminal state, unknown status, login pause, generic alerts and tab cleanup passed",
     );

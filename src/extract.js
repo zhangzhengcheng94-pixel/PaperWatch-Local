@@ -1,5 +1,13 @@
 // Serialized by chrome.scripting. Do not access credentials, form values, HTML or page storage.
-export function readPage(columns = []) {
+export function readPage(columns = [], rules = {}) {
+  const entry = window.navigation?.currentEntry?.id;
+  if (
+    rules.bound &&
+    (entry !== rules.bound ||
+      window !== top ||
+      location.origin !== rules.origin)
+  )
+    return { rows: [], problem: "liveEnded" };
   // Ignore unrelated embedded sites even if they also have a permission.
   if (window !== top) {
     try {
@@ -19,16 +27,26 @@ export function readPage(columns = []) {
     !!e.getClientRects().length &&
     getComputedStyle(e).visibility === "visible" &&
     !e.closest('[aria-hidden="true"],[hidden]');
+  if (window !== top && !visible(window.frameElement))
+    return { rows: [], problem: "layout" };
   const text = (e) => (visible(e) ? clean(e.innerText) : "");
   const exact = (name) => ({
     test: (s) => s.toLowerCase() === name.toLowerCase(),
   });
-  const idLabel = columns.length
+  const originalID = columns.length
     ? exact(columns[0])
     : /^(?:(?:manuscript|submission|article|paper|tracking|reference|ms\.?|document|journal manuscript|manuscript reference|submission reference)\s*(?:number|num|no\.?|id|ref\.?|#|code)|稿件编号|稿号|文章编号|稿件号|投稿编号|论文编号|稿件ID|稿件号码|登记号|稿件编码|论文号|编号|manuscript reference|submission reference|reference no\.?)$/i;
-  const statusLabel = columns.length
+  const originalStatus = columns.length
     ? exact(columns[1])
     : /^(?:(?:(?:current|peer review|review|editorial|manuscript|article|paper|submission|processing|author|latest)\s+){0,3}(?:status|stage)|状态|当前状态|稿件状态|处理状态|流程状态|审稿状态|进度|稿件进度|投稿状态|当前进度|稿件当前状态|稿件处理状态|审理状态|出版状态|稿件处理进度|稿件进展|workflow status|status of submission)$/i;
+  const extend = (base, terms = []) => ({
+    test: (s) =>
+      base.test(s) ||
+      (!columns.length &&
+        terms.some((t) => t.toLowerCase() === s.toLowerCase())),
+  });
+  const idLabel = extend(originalID, rules.idLabels);
+  const statusLabel = extend(originalStatus, rules.statusLabels);
   const label = (s) =>
     clean(s)
       .replace(/[:*▲▼↑↓↕]+$/, "")
@@ -66,23 +84,27 @@ export function readPage(columns = []) {
       rows.push({ id, status });
   }
   const q = (e, s) => Array.from(e.querySelectorAll(s));
-  if (
-    q(
-      document,
-      'input[type="password"],iframe[src*="captcha"],[id*="captcha"],[name="captcha"]',
-    ).some(visible) ||
-    /sign in|log in|login|登录|验证码|access denied|just a moment|verify you are human/i.test(
-      document.title,
+  const blocked = (root) => {
+    if (
+      q(
+        root,
+        'input[type="password"],iframe[src*="captcha"],[id*="captcha"],[name="captcha"]',
+      ).some(visible) ||
+      /sign in|log in|login|登录|验证码|access denied|just a moment|verify you are human/i.test(
+        document.title,
+      )
     )
-  )
-    return { problem: "login", rows: [] };
-  if (
-    q(
-      document,
-      '[aria-busy="true"],.loading-overlay,[role="progressbar"][aria-label="Loading"]',
-    ).some(visible)
-  )
-    return { problem: "loading", rows: [] };
+      return { problem: "login", rows: [] };
+    if (
+      q(
+        root,
+        '[aria-busy="true"],.loading-overlay,[role="progressbar"][aria-label="Loading"]',
+      ).some(visible)
+    )
+      return { problem: "loading", rows: [] };
+  };
+  const blocker = blocked(document);
+  if (blocker) return blocker;
   function fields() {
     const ids = new Set(),
       states = new Set();
@@ -98,8 +120,31 @@ export function readPage(columns = []) {
       },
     };
   }
+  // Open shadow roots are isolated scopes. Never combine an ID from one component
+  // with a status in another. No traversal of closed or cross-origin roots.
+  const scopes = [document];
+  if (rules.rows) {
+    let examined = 0;
+    for (const root of scopes) {
+      if (root !== document) {
+        const blocker = blocked(root);
+        if (blocker) return blocker;
+      }
+      const iter = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      let node;
+      while ((node = iter.nextNode())) {
+        if (++examined > 25000 || scopes.length > 60) {
+          overflow = true;
+          break;
+        }
+        if (node.shadowRoot && visible(node)) scopes.push(node.shadowRoot);
+      }
+      if (overflow) break;
+    }
+  }
+  const all = (selector) => scopes.flatMap((scope) => q(scope, selector));
   const tableSelector = 'table,[role="table"],[role="grid"]';
-  const tables = q(document, tableSelector);
+  const tables = all(tableSelector);
   if (tables.length > 100) overflow = true;
   for (const table of tables.slice(0, 100)) {
     let cols = null;
@@ -141,9 +186,10 @@ export function readPage(columns = []) {
   }
   if (overflow) return { rows: [], problem: "overflow" };
   if (columns.length) return { rows, problem: rows.length ? "" : "layout" };
-  const boxSelector =
+  const defaultBoxes =
     'article,dl,[data-manuscript-id],[data-submission-id],.manuscript-card,.submission-card,[role="listitem"],.card,tr,li,[data-testid="manuscript-card"],[data-testid="submission-card"],.manuscript-item,.submission-item,[data-testid="submission-details"],.manuscript-details,.submission-details';
-  const boxes = q(document, boxSelector);
+  const boxSelector = defaultBoxes + (rules.rows ? "," + rules.rows : "");
+  const boxes = all(boxSelector);
   if (boxes.length > 750) return { rows: [], problem: "overflow" };
   for (const box of boxes) {
     if (!visible(box)) continue;
@@ -162,6 +208,10 @@ export function readPage(columns = []) {
     );
     const children = (s) =>
       q(box, s).filter((e) => e.closest(boxSelector) === box && visible(e));
+    if (rules.ids)
+      for (const el of children(rules.ids)) pair.put("Manuscript ID", text(el));
+    if (rules.states)
+      for (const el of children(rules.states)) pair.put("Status", text(el));
     for (const el of children(
       '.manuscript-id,.submission-id,.manuscript-number,[data-testid="manuscript-id"],[data-testid="submission-id"],[data-testid="manuscript-number"]',
     ))
@@ -170,8 +220,9 @@ export function readPage(columns = []) {
       '.manuscript-status,.submission-status,[data-testid="status"],[data-testid="manuscript-status"],[data-testid="submission-status"],.current-status,.status',
     ))
       pair.put("Status", text(el));
-    for (const f of children("dt,[data-label],[data-title]")) {
-      const k = f.dataset.label || f.dataset.title;
+    for (const f of children("dt,[data-label],[data-title],[aria-label]")) {
+      const k =
+        f.dataset.label || f.dataset.title || f.getAttribute("aria-label");
       pair.put(
         k || text(f),
         k
@@ -198,5 +249,9 @@ export function readPage(columns = []) {
     pair.emit();
   }
   if (overflow) return { rows: [], problem: "overflow" };
-  return { rows, problem: rows.length ? "" : "layout" };
+  return {
+    rows,
+    problem: rows.length ? "" : "layout",
+    ...(rules.capture && entry && window === top ? { entry } : {}),
+  };
 }

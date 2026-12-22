@@ -31,6 +31,34 @@
           ><button id="mask" data-msg="mask"></button>
         </div>
       </section>
+      <section class="desktools" id="desktools">
+        <button id="portals" data-msg="portals"></button>
+        <button
+          id="stats"
+          data-msg="stats"
+          aria-controls="metrics"
+          aria-expanded="false"
+        ></button>
+        <button id="export" data-msg="export"></button>
+        <span class="spacer"></span>
+        <button id="batch" data-msg="batch"></button>
+      </section>
+      <section class="box" id="metrics" hidden>
+        <div class="between">
+          <h2 data-msg="statsTitle"></h2>
+          <select id="byJournal"></select>
+        </div>
+        <div id="kpis"></div>
+        <section class="verified">
+          <b data-msg="confirmed"></b>
+          <div id="verifiedDays"></div>
+        </section>
+        <details>
+          <summary data-msg="method"></summary>
+          <div id="definitions"></div>
+        </details>
+        <p id="truncated" hidden data-msg="truncated"></p>
+      </section>
       <div class="bar">
         <div id="filters"></div>
         <input
@@ -48,9 +76,31 @@
       </section>
       <div id="papers"></div>
       <footer>
-        <b>PaperWatch Local 1.1</b><span data-msg="footer"></span>
+        <b>PaperWatch Local 1.2</b><span data-msg="footer"></span>
       </footer>
     </main>
+    <dialog id="portalDialog">
+      <div class="between">
+        <h2 data-msg="portals"></h2>
+        <button class="close">×</button>
+      </div>
+      <p data-msg="portalIntro"></p>
+      <div id="publisherList"></div>
+      <p data-msg="portalEnd"></p>
+    </dialog>
+    <dialog id="calendarDialog">
+      <div class="between">
+        <h2 data-msg="export"></h2>
+        <button class="close">×</button>
+      </div>
+      <p data-msg="calendarIntro"></p>
+      <div id="events"></div>
+      <p data-msg="calendarEnd"></p>
+      <div class="between">
+        <button class="close" data-msg="cancel"></button
+        ><button id="download" class="primary" data-msg="download"></button>
+      </div>
+    </dialog>
     <dialog id="roundDialog">
       <form id="roundForm" autocomplete="off">
         <div class="between">
@@ -147,8 +197,23 @@
               placeholder="https://…"
               maxlength="500"
               spellcheck="false" /><small id="site"></small
+            ><small id="tip"></small
           ></label>
         </div>
+        <details id="verifiedDates">
+          <summary data-msg="confirmed"></summary>
+          <small data-msg="confirmedHint"></small>
+          <div class="grid">
+            <label
+              ><span data-msg="externalStart"></span
+              ><input type="date" id="externalStart"
+            /></label>
+            <label
+              ><span data-msg="externalEnd"></span
+              ><input type="date" id="externalEnd"
+            /></label>
+          </div>
+        </details>
         <details id="headers">
           <summary data-msg="headers"></summary>
           <small data-msg="headersInfo"></small>
@@ -170,6 +235,12 @@
             ><select id="interval"></select>
           </div>
           <p data-msg="terms"></p>
+        </section>
+        <section id="liveOptions" class="schedule" hidden>
+          <label class="inline"
+            ><input type="checkbox" id="live" /><b data-msg="live"></b
+          ></label>
+          <p data-msg="liveHelp"></p>
         </section>
         <p id="warn" role="alert"></p>
         <div class="between">

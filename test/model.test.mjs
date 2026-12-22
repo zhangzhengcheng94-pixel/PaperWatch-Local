@@ -243,7 +243,16 @@ test("The distribution has no fixed host grants, cookie access, or remote script
   assert.equal(m.host_permissions, undefined);
   assert.equal(m.content_scripts, undefined);
   assert.match(m.content_security_policy.extension_pages, /connect-src 'none'/);
-  for (const file of ["model", "service", "dashboard", "extract", "words"]) {
+  for (const file of [
+    "model",
+    "service",
+    "dashboard",
+    "extract",
+    "words",
+    "notice",
+    "insights",
+    "portals",
+  ]) {
     const src = readFileSync("src/" + file + ".js", "utf-8");
     assert.doesNotMatch(
       src,

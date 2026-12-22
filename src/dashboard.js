@@ -12,9 +12,24 @@ import {
   sameRound,
   columnPair,
   safeURL,
+  validReviewDates,
 } from "./model.js";
 import { messages } from "./words.js";
+import {
+  summary,
+  calendar,
+  eligible,
+  reference,
+  measures,
+} from "./insights.js";
+import { portalFor, portals, contextURL } from "./portals.js";
 import { noticeFields } from "./notice.js";
+let statsOpen = false,
+  selectedJournal = "",
+  checking = false,
+  exportVersion = "";
+let liveCandidate = null,
+  previouslyLive = false;
 let noticeValue = null,
   roundRecord = null;
 const $ = (id) => document.getElementById(id);
@@ -81,7 +96,7 @@ function tell(msg) {
   }, 5500);
 }
 function badge(p) {
-  return stage(p.history.at(-1).text, p.url);
+  return stage(p.history.at(-1).text, contextURL(p));
 }
 function needs(p) {
   return p.unread || p.problem || p.deadlineAlert;
@@ -112,6 +127,8 @@ function examples() {
       journal,
       id,
       title,
+      externalStart: i === 0 ? dateKey(new Date(d(18))) : "",
+      externalEnd: i === 0 ? dateKey(new Date(d(2))) : "",
       due: due ? dateKey(new Date(d(-due))) : "",
       unread: i === 0,
       submitted: dateKey(new Date(d(45 - i * 5))),
@@ -137,16 +154,28 @@ const fields = [
   "status",
   "url",
   "interval",
+  "externalStart",
+  "externalEnd",
   "idHeader",
   "statusHeader",
 ];
 async function sync() {
   const data = (await chrome.storage.local.get("paperwatch")).paperwatch;
-  papers = data?.papers || [];
+  const localPapers = data?.papers || [];
+  const sessions = await chrome.storage.session.get(
+    localPapers.map((p) => "live:" + p.key),
+  );
+  papers = localPapers.map((p) => ({
+    ...p,
+    live: !!sessions["live:" + p.key],
+  }));
   hidden = !!data?.mask;
   if (hidden) {
     for (const el of document.querySelectorAll("dialog[open]")) el.close();
     search = $("search").value = "";
+    selectedJournal = "";
+    statsOpen = false;
+    $("events").replaceChildren();
   }
   en = (data?.lang || chrome.i18n.getUILanguage().slice(0, 2)) !== "zh";
   render();
@@ -198,6 +227,7 @@ function render() {
           list.filter(needs).length +
           " need attention",
       );
+  renderTools(list, count);
   const filters = {
     all: () => true,
     active: (p) => !finished(badge(p)),
@@ -231,7 +261,7 @@ function render() {
           p.title,
           p.id,
           p.history.at(-1).text,
-          pretty(p.history.at(-1).text, p.url),
+          pretty(p.history.at(-1).text, contextURL(p)),
         ].some((s) => s.toLowerCase().includes(search.toLowerCase())),
     );
   sorted.sort(
@@ -296,7 +326,7 @@ function renderPaper(p, index) {
   const k = badge(p),
     current = p.history.at(-1),
     done = finished(k);
-  const name = siteName(p.url);
+  const name = siteName(contextURL(p));
   el("source").textContent = hidden
     ? t("hide") + " " + index
     : p.journal + (name ? "  /  " + name : "");
@@ -309,7 +339,7 @@ function renderPaper(p, index) {
       : p.deadlineAlert
         ? t("fresh")
         : "";
-  el("chip").textContent = pretty(current.text, p.url);
+  el("chip").textContent = pretty(current.text, contextURL(p));
   el("chip").classList.add(
     k === "rejected" || k === "other"
       ? "warn"
@@ -331,6 +361,9 @@ function renderPaper(p, index) {
       elapsed + (done ? " days to last status" : " days since submission"),
     );
   const dates = el("dates");
+  if (p.live) dates.append(node("b", t("liveActive"), "calendar-ref"));
+  if (!hidden && p.due && !done && reference(p))
+    dates.append(node("span", reference(p), "calendar-ref"));
   dates.append(node("span", t("last") + "  " + stamp(p.checked)));
   if (!done) {
     const daysHere = Math.max(
@@ -388,7 +421,15 @@ function renderPaper(p, index) {
   };
   el("more").hidden = !isOpen;
   if (isOpen) {
-    el("histitle").textContent = t("history");
+    const calc = measures(p);
+    el("histitle").textContent =
+      t("history") +
+      (calc.rounds
+        ? tx(
+            " · 返修 " + calc.rounds + " 轮",
+            " · Revision rounds " + calc.rounds,
+          )
+        : "");
     el("copy").hidden = hidden || demo;
     el("copy").textContent = t("copy");
     el("copy").onclick = async () => {
@@ -407,7 +448,7 @@ function renderPaper(p, index) {
         node("time", stamp(e.at)),
         node(
           "span",
-          (hidden ? pretty(e.text, p.url) : e.text) +
+          (hidden ? pretty(e.text, contextURL(p)) : e.text) +
             " · " +
             (e.by === "notice"
               ? t("imported")
@@ -469,7 +510,7 @@ function renderPaper(p, index) {
       );
     }
     tools.append(button(t("modify"), () => openForm(p)));
-    if (p.auto)
+    if (p.auto || p.live)
       tools.append(button(t("pause"), () => send("pause", { key: p.key })));
     if (p.unread || p.deadlineAlert)
       tools.append(button(t("read"), () => send("read", { key: p.key })));
@@ -478,9 +519,15 @@ function renderPaper(p, index) {
 }
 function info() {
   $("interpret").textContent = $("status").value
-    ? pretty($("status").value, $("url").value)
+    ? pretty(
+        $("status").value,
+        $("url").value ||
+          liveCandidate?.origin ||
+          contextURL(papers.find((p) => p.key === editing) || {}),
+      )
     : "";
   const raw = $("url").value.trim();
+  $("tip").textContent = portalFor(raw)?.tips?.[en ? 1 : 0] || "";
   if (!raw || !safeURL(raw))
     $("site").textContent = raw ? t("unsafe") : t("noURL");
   else {
@@ -521,8 +568,12 @@ function openForm(p, r, notice = null) {
       "Published",
     ].map((s) => new Option(s, s)),
   );
+  $("verifiedDates").open = !!p?.externalStart;
+  $("externalStart").max = $("externalEnd").max = dateKey();
   $("headers").open = !!p?.columns?.length;
   const values = {
+    externalStart: p?.externalStart,
+    externalEnd: p?.externalEnd,
     idHeader: p?.columns?.[0],
     statusHeader: p?.columns?.[1],
     journal: p?.journal,
@@ -533,7 +584,7 @@ function openForm(p, r, notice = null) {
       notice?.due ||
       (p &&
       (r || notice) &&
-      !sameRound(p.history.at(-1).text, (notice || r).status)
+      !sameRound(p.history.at(-1).text, (notice || r).status, contextURL(p))
         ? ""
         : p?.due),
     status: notice?.status || r?.status || p?.history.at(-1).text,
@@ -544,6 +595,21 @@ function openForm(p, r, notice = null) {
   $("submitted").max = dateKey();
   $("id").readOnly = $("journal").readOnly = !!p;
   $("auto").checked = !!p?.auto;
+  previouslyLive = !!p?.live;
+  liveCandidate =
+    r?.entry && r.documentId && capture?.origin
+      ? {
+          id: r.id,
+          entry: r.entry,
+          documentId: r.documentId,
+          tabId: capture.tabId,
+          origin: capture.origin,
+          at: capture.at,
+        }
+      : null;
+  $("liveOptions").hidden =
+    (!liveCandidate && !previouslyLive) || !!p?.columns?.length;
+  $("live").checked = previouslyLive;
   $("warn").textContent = "";
   info();
   $("editor").showModal();
@@ -567,9 +633,15 @@ $("edit").onsubmit = async (e) => {
       formatID(noticeValue.id) === formatID($("id").value),
     fromPage: !!fromPage && fromPage === $("status").value.trim(),
     auto: $("auto").checked,
+    live: $("live").checked ? liveCandidate : null,
+    stopLive: previouslyLive && !$("live").checked,
   };
   for (const k of fields) data[k] = $(k).value.trim();
   data.interval = Number(data.interval);
+  if (!validReviewDates(data.submitted, data.externalStart, data.externalEnd)) {
+    $("warn").textContent = t("invalidReviewDates");
+    return;
+  }
   if (!columnPair(data.idHeader, data.statusHeader)) {
     $("warn").textContent = t("headersError");
     return;
@@ -594,6 +666,12 @@ $("edit").onsubmit = async (e) => {
     tell(t(result));
   } else $("warn").textContent = t(result);
 };
+$("auto").onchange = () => {
+  if ($("auto").checked) $("live").checked = false;
+};
+$("live").onchange = () => {
+  if ($("live").checked) $("auto").checked = false;
+};
 $("url").oninput = $("status").oninput = info;
 $("add").onclick = () => {
   if (demo) {
@@ -603,6 +681,210 @@ $("add").onclick = () => {
   } else openForm();
 };
 $("lang").onclick = () => send("lang", { lang: en ? "zh" : "en" });
+$("portals").onclick = () => {
+  const box = $("publisherList");
+  box.replaceChildren();
+  for (const p of portals.filter((p) => p.entry)) {
+    const row = node("section", "");
+    row.append(
+      button(p.publisher + " ↗", () => {
+        if (!demo) chrome.tabs.create({ url: p.entry });
+      }),
+      node("p", p.tips[en ? 1 : 0]),
+    );
+    box.append(row);
+  }
+  $("portalDialog").showModal();
+};
+$("batch").onclick = async () => {
+  if (checking || hidden || demo || !papers.some((p) => p.auto)) return;
+  checking = true;
+  renderTools(papers, 1);
+  try {
+    const answer = await send("batch");
+    tell(t(["error", "busy"].includes(answer) ? answer : "batchDone"));
+  } finally {
+    checking = false;
+    render();
+  }
+};
+$("stats").onclick = () => {
+  statsOpen = !statsOpen;
+  render();
+};
+$("byJournal").onchange = () => {
+  selectedJournal = $("byJournal").value;
+  render();
+};
+function renderTools(list, count) {
+  $("desktools").hidden = hidden;
+  $("stats").disabled = !list.length;
+  $("stats").setAttribute("aria-expanded", String(statsOpen && !hidden));
+  $("portals").hidden = demo;
+  $("batch").hidden = demo;
+  $("batch").disabled = !count || checking;
+  $("batch").textContent = t(checking ? "batchBusy" : "batch");
+  $("batch").title = t(count ? "scheduledTip" : "noScheduled");
+  $("export").hidden = demo;
+  $("export").disabled = !list.length;
+  $("metrics").hidden = hidden || !statsOpen || !list.length;
+  if ($("metrics").hidden) {
+    $("kpis").replaceChildren();
+    $("byJournal").replaceChildren();
+    $("verifiedDays").replaceChildren();
+    return;
+  }
+  const names = [...new Set(list.map((p) => p.journal))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  if (!names.includes(selectedJournal)) selectedJournal = "";
+  const select = $("byJournal");
+  select.setAttribute("aria-label", t("byJournal"));
+  select.replaceChildren(
+    new Option(t("allJournals"), ""),
+    ...names.map((s) => new Option(s, s)),
+  );
+  select.value = selectedJournal;
+  const m = summary(
+    list.filter((p) => !selectedJournal || p.journal === selectedJournal),
+  );
+  const dd = (n) =>
+    n === null ? "—" : tx(n + " 天", n + (n === 1 ? " day" : " days"));
+  const facts = [
+    [
+      "initialMetric",
+      dd(m.first),
+      tx(
+        m.initialN + " 篇有效记录",
+        m.initialN +
+          (m.initialN === 1 ? " eligible paper" : " eligible papers"),
+      ),
+    ],
+    [
+      "reviewMetric",
+      dd(m.review),
+      tx(
+        m.reviewN + " 段已结束",
+        m.reviewN + (m.reviewN === 1 ? " completed span" : " completed spans"),
+      ),
+    ],
+    [
+      "revisionMetric",
+      String(m.rounds),
+      tx(
+        m.reviseN + " 篇收到修改要求",
+        m.reviseN +
+          (m.reviseN === 1 ? " paper with requests" : " papers with requests"),
+      ),
+    ],
+    [
+      "successMetric",
+      m.rate === null ? "—" : m.rate + "%",
+      tx(
+        m.yes + " 接收 · " + m.no + " 拒稿",
+        m.yes + " accepted · " + m.no + " rejected",
+      ),
+    ],
+  ];
+  $("kpis").replaceChildren(
+    ...facts.map(([k, v, d]) => {
+      const cell = node("div", "");
+      cell.append(node("span", t(k)), node("strong", v), node("small", d));
+      return cell;
+    }),
+  );
+  $("verifiedDays").textContent = m.sentN
+    ? tx(
+        "送外审前中位数 " +
+          dd(m.confirmedInitial) +
+          "（" +
+          m.sentN +
+          " 篇） · 首轮外审中位数 " +
+          dd(m.external) +
+          "（" +
+          m.externalN +
+          " 篇）",
+        "Median to external review " +
+          dd(m.confirmedInitial) +
+          " (n = " +
+          m.sentN +
+          ") · Median first external review " +
+          dd(m.external) +
+          " (n = " +
+          m.externalN +
+          ")",
+      )
+    : t("verifiedNote");
+  $("definitions").replaceChildren(
+    ...[1, 2, 3, 4].map((i) => node("p", t("explain" + i))),
+  );
+  $("truncated").hidden = !m.partial;
+}
+function dateSignature(list) {
+  return JSON.stringify(eligible(list).map((p) => [p.key, p.version, p.due]));
+}
+function calendarList() {
+  const events = eligible(papers);
+  exportVersion = dateSignature(papers);
+  const box = $("events");
+  box.replaceChildren();
+  for (const p of events) {
+    const row = node("label", "", "eventline");
+    const c = document.createElement("input");
+    c.type = "checkbox";
+    c.checked = true;
+    c.value = p.key;
+    row.append(
+      c,
+      node("b", p.due),
+      node("span", p.journal + " · " + p.id),
+      node("code", reference(p)),
+    );
+    box.append(row);
+  }
+  if (!events.length) box.append(node("p", t("noDates")));
+  $("download").disabled = !events.length;
+}
+$("events").onchange = () =>
+  ($("download").disabled = !$("events").querySelector("input:checked"));
+$("export").onclick = () => {
+  if (demo || hidden) return;
+  calendarList();
+  $("calendarDialog").showModal();
+};
+$("calendarDialog").addEventListener("close", () => {
+  $("events").replaceChildren();
+  exportVersion = "";
+});
+$("download").onclick = async () => {
+  const data = (await chrome.storage.local.get("paperwatch")).paperwatch;
+  if (demo || hidden || data?.mask || !$("calendarDialog").open) return;
+  if (!data || dateSignature(data.papers) !== exportVersion) {
+    await sync();
+    if (!hidden) {
+      calendarList();
+      $("events").prepend(node("p", t("changedDates")));
+    }
+    return;
+  }
+  const ids = new Set(
+    Array.from($("events").querySelectorAll("input:checked"), (c) => c.value),
+  );
+  const content = calendar(
+    data.papers.filter((p) => ids.has(p.key)),
+    en,
+  );
+  if (!content) return;
+  const href = URL.createObjectURL(
+    new Blob([content], { type: "text/calendar;charset=utf-8" }),
+  );
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = "PaperWatch-" + dateKey() + ".ics";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(href), 30000);
+  $("calendarDialog").close();
+};
 $("guide").onclick = () => $("instructions").showModal();
 $("mask").onclick = () => {
   search = $("search").value = "";

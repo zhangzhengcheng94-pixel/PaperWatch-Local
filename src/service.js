@@ -1,3 +1,4 @@
+import { portalFor, contextURL } from "./portals.js";
 import { readPage } from "./extract.js";
 import {
   safeURL,
@@ -10,6 +11,7 @@ import {
   sameRound,
   columnPair,
   validDate,
+  validReviewDates,
   dateKey,
   stage,
   finished,
@@ -86,24 +88,31 @@ async function initialize() {
   await badge(await state());
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function readTab(tabId, columns = []) {
+async function readTab(tabId, columns = [], url = "") {
+  const rules = { ...portalFor(url)?.rules, capture: !columns.length };
   try {
     let frames;
     try {
       frames = await api.scripting.executeScript({
         target: { tabId, allFrames: true },
         func: readPage,
-        args: [columns],
+        args: [columns, rules],
       });
     } catch {
       frames = await api.scripting.executeScript({
         target: { tabId },
         func: readPage,
-        args: [columns],
+        args: [columns, rules],
       });
     }
     const rows = frames
-      .flatMap((f) => f.result?.rows || [])
+      .flatMap((f) =>
+        (f.result?.rows || []).map((r) =>
+          f.frameId === 0 && f.documentId && f.result?.entry
+            ? { ...r, documentId: f.documentId, entry: f.result.entry }
+            : r,
+        ),
+      )
       .filter((r) => cleanID(r.id) && candidate(r.status))
       .slice(0, 200);
     for (const reason of ["login", "overflow", "loading"])
@@ -119,7 +128,9 @@ async function readTab(tabId, columns = []) {
 // The user clicks the toolbar button on an author page. No title, manuscript text or login is collected.
 api.action.onClicked.addListener(async (tab) => {
   const allowed = tab.url?.startsWith("https://");
-  let result = allowed ? await readTab(tab.id) : { rows: [], problem: "" };
+  let result = allowed
+    ? await readTab(tab.id, [], tab.url)
+    : { rows: [], problem: "" };
   const url = safeURL(tab.url);
   if (result.problem === "login") result.rows = [];
   if (allowed) {
@@ -130,10 +141,19 @@ api.action.onClicked.addListener(async (tab) => {
   const key = crypto.randomUUID();
   const captures = await api.storage.session.get(null);
   await api.storage.session.remove(
-    Object.keys(captures).filter((k) => Date.now() - captures[k].at > 600000),
+    Object.keys(captures).filter(
+      (k) => !k.startsWith("live:") && Date.now() - captures[k].at > 600000,
+    ),
   );
   await api.storage.session.set({
-    [key]: { ...result, url, unsafe: allowed && !url, at: Date.now() },
+    [key]: {
+      ...result,
+      url,
+      tabId: tab.id,
+      origin: allowed ? new URL(tab.url).origin : "",
+      unsafe: allowed && !url,
+      at: Date.now(),
+    },
   });
   await api.tabs.create({ url: view + "#" + key });
 });
@@ -150,10 +170,10 @@ async function authorized(url) {
   );
 }
 // Distinct table layouts share one visit. Each manuscript uses only its chosen columns.
-async function readGroups(tabId, groups) {
+async function readGroups(tabId, groups, url) {
   const results = await Promise.all(
     [...groups].map(async ([schema, ids]) => {
-      const read = await readTab(tabId, JSON.parse(schema));
+      const read = await readTab(tabId, JSON.parse(schema), url);
       return {
         ...read,
         rows: read.rows.filter((r) => ids.has(formatID(r.id))),
@@ -201,7 +221,7 @@ async function backgroundPage(url, records) {
       }
       const reason = pageProblem(current.url, url);
       if (reason) return { problem: reason };
-      const data = await readGroups(tab.id, groups);
+      const data = await readGroups(tab.id, groups, url);
       if (data.problem === "login" || data.problem === "overflow") return data;
       if (data.problem === "permission" && !(await authorized(url)))
         return data;
@@ -241,13 +261,14 @@ async function backgroundPage(url, records) {
     api.tabs.onActivated.removeListener(onActive);
   }
 }
-async function poll(url, key = null) {
+async function poll(url, key = null, force = false) {
   if (!url || running.has(url)) return "busy";
   running.add(url);
   try {
     const snapshot = (await state()).papers.filter(
       (p) =>
-        p.url === url && (key ? p.key === key : p.auto && p.next <= Date.now()),
+        p.url === url &&
+        (key ? p.key === key : p.auto && (force || p.next <= Date.now())),
     );
     if (!snapshot.length) return "none";
     const start = Date.now();
@@ -284,6 +305,119 @@ async function poll(url, key = null) {
     running.delete(url);
   }
 }
+// Avoid simultaneous requests for several journals sharing the same platform.
+let checking = false;
+async function batch(due, force = false) {
+  if (checking) return "busy";
+  if (!due.length) return "none";
+  checking = true;
+  try {
+    const origins = new Map();
+    for (const url of due) {
+      const host = pattern(url);
+      if (!origins.has(host)) origins.set(host, []);
+      origins.get(host).push(url);
+    }
+    const queue = [...origins.values()];
+    const results = [];
+    async function run() {
+      while (queue.length) {
+        const urls = queue.shift();
+        for (const url of urls) {
+          try {
+            results.push(await poll(url, null, force));
+          } catch {
+            results.push("error");
+          }
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(2, queue.length) }, run));
+    return (
+      ["error", "paused", "retry", "busy", "changed", "same"].find((x) =>
+        results.includes(x),
+      ) || "none"
+    );
+  } finally {
+    checking = false;
+  }
+}
+// Session-only, document-bound observation. It never navigates or reloads a tab.
+const liveKey = (key) => "live:" + key;
+async function readBound(binding) {
+  try {
+    const { tabId, documentId, entry, origin } = binding;
+    const rules = { ...portalFor(origin)?.rules, bound: entry, origin };
+    const frames = await api.scripting.executeScript({
+      target: { tabId, documentIds: [documentId] },
+      func: readPage,
+      args: [[], rules],
+    });
+    const f = frames.find(
+      (r) => r.frameId === 0 && r.documentId === documentId,
+    );
+    return f?.result || { problem: "liveEnded", rows: [] };
+  } catch {
+    return { problem: "liveEnded", rows: [] };
+  }
+}
+let watching = false;
+async function observe() {
+  if (watching) return;
+  watching = true;
+  try {
+    const papers = (await state()).papers;
+    const bindings = await api.storage.session.get(
+      papers.map((p) => liveKey(p.key)),
+    );
+    const groups = new Map();
+    for (const p of papers) {
+      const b = bindings[liveKey(p.key)];
+      if (!b || p.auto || p.id !== b.id) continue;
+      const k = b.documentId + "~" + b.entry;
+      if (!groups.has(k)) groups.set(k, { b, papers: [] });
+      groups.get(k).papers.push(p);
+    }
+    if (!groups.size) return;
+    const checks = await Promise.all(
+      [...groups.values()].map(async (group) => {
+        const { b, papers } = group;
+        const first = await readBound(b);
+        if (first.problem) return { papers, read: first };
+        await sleep(1100);
+        const read = await readBound(b);
+        if (!read.problem)
+          read.rows = read.rows.filter(
+            (row) =>
+              matching(first.rows, row.id) === matching(read.rows, row.id),
+          );
+        return { papers, read };
+      }),
+    );
+    const events = await mutate(async (s) => {
+      const actions = [];
+      for (const group of checks)
+        for (const previous of group.papers) {
+          const p = s.papers.find((t) => t.key === previous.key);
+          if (!p || p.version !== previous.version || p.auto) continue;
+          const check = group.read;
+          if (check.problem === "loading") continue;
+          const action = applyCheck(p, check, Date.now());
+          actions.push(action);
+          if (
+            action === "paused" ||
+            finished(stage(p.history.at(-1).text, contextURL(p)))
+          )
+            await api.storage.session.remove(liveKey(p.key));
+        }
+      return actions;
+    });
+    for (const event of ["changed", "paused"])
+      if (events.includes(event)) await alertUser(event);
+  } finally {
+    watching = false;
+  }
+}
 async function tick() {
   let deadline = false;
   const due = await mutate((s) => {
@@ -306,7 +440,7 @@ async function tick() {
   });
   if (deadline) await alertUser("due");
   // Limit simultaneous background visits and coalesce papers on the same page.
-  await Promise.allSettled(due.slice(0, 3).map((url) => poll(url)));
+  await Promise.allSettled([observe(), batch(due.slice(0, 6))]);
 }
 async function save(input) {
   const url = safeURL(input.url);
@@ -326,7 +460,42 @@ async function save(input) {
     (input.due && (!validDate(input.due) || input.due < input.submitted))
   )
     return "invalid";
-  const result = await mutate((s) => {
+  if (
+    !validReviewDates(input.submitted, input.externalStart, input.externalEnd)
+  )
+    return "invalidReviewDates";
+  let live = null;
+  if (input.live) {
+    const b = input.live;
+    if (
+      !input.fromPage ||
+      input.auto ||
+      columns.length ||
+      !Number.isInteger(b.tabId) ||
+      !b.documentId ||
+      !b.entry ||
+      !safeURL(b.origin) ||
+      Date.now() - b.at > 600000 ||
+      formatID(b.id) !== formatID(id) ||
+      finished(stage(input.status, b.origin)) ||
+      (url && new URL(url).origin !== b.origin)
+    )
+      return "liveEnded";
+    live = {
+      tabId: b.tabId,
+      documentId: b.documentId,
+      entry: b.entry,
+      origin: b.origin,
+      id,
+    };
+    const observed = await readBound(live);
+    if (
+      observed.problem ||
+      matching(observed.rows, id) !== normalize(input.status)
+    )
+      return "liveEnded";
+  }
+  const result = await mutate(async (s) => {
     let p = s.papers.find((t) => t.key === input.key);
     if (input.key && !p) return "missing";
     if (
@@ -347,15 +516,19 @@ async function save(input) {
     const previousOrigin = p.url ? pattern(p.url) : "";
     const now = Date.now(),
       interval = [2, 6, 12, 24].includes(input.interval) ? input.interval : 6;
+    if (live) p.portalKey = portalFor(live.origin)?.key || "";
+    else if (url) p.portalKey = portalFor(url)?.key || "";
     const previous = p.history.at(-1)?.text;
     const changed = previous !== normalize(input.status);
     const staleDate =
       previous &&
       !input.noticeDue &&
-      !sameRound(previous, input.status) &&
+      !sameRound(previous, input.status, url || contextURL(p)) &&
       input.due === p.due;
     const due =
-      staleDate || finished(stage(input.status)) ? "" : input.due || "";
+      staleDate || finished(stage(input.status, url || contextURL(p)))
+        ? ""
+        : input.due || "";
     p.url = url;
     if (changed || input.fromPage || input.fromNotice)
       pairUpdate(
@@ -364,7 +537,7 @@ async function save(input) {
         now,
         input.fromNotice
           ? "notice"
-          : input.fromPage && stage(input.status, url) !== "other"
+          : input.fromPage && stage(input.status, contextURL(p)) !== "other"
             ? "page"
             : "manual",
       );
@@ -372,7 +545,8 @@ async function save(input) {
       p.reminded = "";
       p.deadlineAlert = false;
     }
-    const auto = !!input.auto && !finished(stage(input.status));
+    const auto =
+      !!input.auto && !finished(stage(input.status, url || contextURL(p)));
     Object.assign(p, {
       id,
       journal,
@@ -382,12 +556,23 @@ async function save(input) {
       interval,
       auto,
       submitted: input.submitted,
+      externalStart: input.externalStart || "",
+      externalEnd: input.externalEnd || "",
       due,
       problem: "",
       retries: 0,
       next: now + interval * 3600000,
       version: p.version + 1,
     });
+    if (live) await api.storage.session.set({ [liveKey(p.key)]: live });
+    else if (
+      auto ||
+      finished(stage(input.status, url || contextURL(p))) ||
+      input.stopLive ||
+      columns.length ||
+      previousOrigin !== (url ? pattern(url) : "")
+    )
+      await api.storage.session.remove(liveKey(p.key));
     if (
       previousOrigin &&
       !s.papers.some(
@@ -415,7 +600,7 @@ async function route(m) {
   if (m.op === "test") return (await alertUser("test")) ? "testSent" : "denied";
   if (m.op === "save") return save(m.data);
   if (m.op === "round")
-    return mutate((s) => {
+    return mutate(async (s) => {
       const p = s.papers.find((t) => t.key === m.key);
       if (!p || p.version !== m.version) return "stale";
       if (
@@ -428,17 +613,29 @@ async function route(m) {
         )
       )
         return "duplicate";
-      return newRound(p, m.id, Date.now()) ? "roundSaved" : "roundInvalid";
+      if (!newRound(p, m.id, Date.now())) return "roundInvalid";
+      await api.storage.session.remove(liveKey(p.key));
+      return "roundSaved";
     });
+  if (m.op === "batch") {
+    const papers = (await state()).papers;
+    const urls = [
+      ...new Set(
+        papers.filter((p) => p.auto && safeURL(p.url)).map((p) => p.url),
+      ),
+    ];
+    return batch(urls, true);
+  }
   if (m.op === "check") {
     const p = (await state()).papers.find((t) => t.key === m.key);
     if (!p || !(await authorized(p.url))) return "permission";
     return poll(p.url, p.key);
   }
   if (m.op === "remove" || m.op === "read" || m.op === "pause") {
-    const origin = await mutate((s) => {
+    const origin = await mutate(async (s) => {
       const p = s.papers.find((t) => t.key === m.key);
       if (!p) return;
+      if (m.op !== "read") await api.storage.session.remove(liveKey(p.key));
       if (m.op === "remove") {
         s.papers = s.papers.filter((t) => t !== p);
         if (

@@ -1,3 +1,4 @@
+import { portalFor, contextURL } from "./portals.js";
 export const labels = {
   submitted: ["已提交", "Submitted"],
   screening: ["技术审查", "Technical check"],
@@ -77,6 +78,60 @@ export function normalize(s) {
 }
 export function stage(s, url = "") {
   s = normalize(s);
+  const platform = portalFor(url)?.key;
+  if (platform === "em") {
+    if (/^completed\s*[-–]\s*accept(?:ed)?$/i.test(s)) return "accepted";
+    if (/^completed\s*[-–]\s*reject(?:ed)?$/i.test(s)) return "rejected";
+    if (/^submission transferred$/i.test(s)) return "closed";
+    if (/^revision submitted to journal$/i.test(s)) return "resubmitted";
+  }
+  if (
+    platform === "mdpi" &&
+    /^pending (?:assistant editor|academic editor|editor) assignment$/i.test(s)
+  )
+    return "editor";
+  if (platform === "mdpi" && /^pending author revision$/i.test(s))
+    return "revise";
+  if (["ieee", "wiley", "acs", "scholarone"].includes(platform)) {
+    if (
+      /^(?:awaiting admin processing|under initial checks|screening in progress|in screening|initial screening|in submission checks)$/i.test(
+        s,
+      )
+    )
+      return "screening";
+    if (
+      /^(?:awaiting (?:handling editor|associate editor|editor-in-chief) selection|assigned to editor|awaiting editor evaluation)$/i.test(
+        s,
+      )
+    )
+      return "editor";
+    if (
+      /^(?:awaiting reviewer responses|awaiting reviewer invitations?|selecting reviewers)$/i.test(
+        s,
+      )
+    )
+      return "invited";
+    if (/^(?:awaiting recommendation|awaiting (?:de|se|ge) decision)$/i.test(s))
+      return "decision";
+  }
+  if (platform === "springer") {
+    if (
+      /^(?:submission is being checked|technical check in progress|initial submission checks in progress)$/i.test(
+        s,
+      )
+    )
+      return "screening";
+    if (
+      /^(?:editor selected|editor assignment|editor assigned to your submission)$/i.test(
+        s,
+      )
+    )
+      return "editor";
+    if (/^(?:reviewers? contacted|reviewer invitations? sent)$/i.test(s))
+      return "invited";
+    if (/^(?:reviewers? accepted|reviewers? agreed to review)$/i.test(s))
+      return "review";
+  }
   // Some portals assign a very different meaning to "pending review".
   if (/^pending review$/i.test(s))
     return siteName(url) === "MDPI · SuSy" ? "screening" : "other";
@@ -174,6 +229,17 @@ export function validDate(s) {
   const d = new Date(s + "T12:00:00");
   return Number.isFinite(+d) && dateKey(d) === s;
 }
+export function validReviewDates(submitted, start, end, today = dateKey()) {
+  if (!start && !end) return true;
+  if (
+    !validDate(submitted) ||
+    !validDate(start) ||
+    start < submitted ||
+    start > today
+  )
+    return false;
+  return !end || (validDate(end) && end >= start && end <= today);
+}
 export function safeURL(s) {
   if (typeof s !== "string" || s.length > 500 || /[\u0000-\u0020\\]/.test(s))
     return "";
@@ -241,12 +307,13 @@ export function cleanID(s) {
     ? v
     : "";
 }
-export const sameRound = (a, b) =>
-  stage(a) === stage(b) || (revision(stage(a)) && revision(stage(b)));
+export const sameRound = (a, b, url = "") =>
+  stage(a, url) === stage(b, url) ||
+  (revision(stage(a, url)) && revision(stage(b, url)));
 export function pairUpdate(p, raw, now, by = "page", previousID = "") {
   const text = normalize(raw);
   if (!candidate(text)) return "unknown";
-  const k = stage(text, p.url);
+  const k = stage(text, contextURL(p));
   if (k === "other" && by === "page") return "unknown";
   const prev = p.history.at(-1);
   if (
@@ -260,7 +327,7 @@ export function pairUpdate(p, raw, now, by = "page", previousID = "") {
   }
 
   // A date belongs to its revision round. An obsolete date must not send a new reminder.
-  if (prev && !sameRound(prev.text, text)) {
+  if (prev && !sameRound(prev.text, text, contextURL(p))) {
     p.due = "";
     p.reminded = "";
   }
@@ -270,6 +337,7 @@ export function pairUpdate(p, raw, now, by = "page", previousID = "") {
     by,
     ...(previousID ? { previousID, newID: p.id } : {}),
   });
+  if (p.history.length > 150) p.historyTruncated = true;
   p.history = p.history.slice(-150);
   if (prev) p.unread = true;
   p.checked = now;
@@ -283,7 +351,7 @@ export function newRound(p, id, now) {
     !newID ||
     !p?.history?.length ||
     formatID(p.id) === formatID(newID) ||
-    finished(stage(p.history.at(-1).text, p.url)) ||
+    finished(stage(p.history.at(-1).text, contextURL(p))) ||
     p.history.some(
       (e) => e.previousID && formatID(e.previousID) === formatID(newID),
     )
@@ -302,7 +370,8 @@ export function newRound(p, id, now) {
   return true;
 }
 export function dueNotice(p, today = dateKey()) {
-  if (!p.due || finished(stage(p.history.at(-1).text))) return "";
+  if (!p.due || finished(stage(p.history.at(-1).text, contextURL(p))))
+    return "";
   const delta = days(p.due, today);
   if (delta > 7) return "";
   const threshold = delta < 0 ? -1 : delta <= 1 ? delta : delta <= 3 ? 3 : 7;
@@ -319,6 +388,8 @@ export function matching(rows, id) {
   return unique.size === 1 ? [...unique.values()][0] : null;
 }
 export function siteName(url) {
+  const known = portalFor(url);
+  if (known) return known.name;
   let host = "";
   try {
     host = new URL(url).hostname.toLowerCase();
@@ -393,7 +464,7 @@ export function updateFromRead(p, read, now) {
     read.problem ||
     (!value
       ? "missing"
-      : !candidate(value) || stage(value, p.url) === "other"
+      : !candidate(value) || stage(value, contextURL(p)) === "other"
         ? "unknown"
         : "");
   if (reason) {
@@ -401,8 +472,8 @@ export function updateFromRead(p, read, now) {
     p.auto = false;
     return "paused";
   }
-  const prior = stage(p.history.at(-1).text, p.url);
-  const next = stage(value, p.url);
+  const prior = stage(p.history.at(-1).text, contextURL(p));
+  const next = stage(value, contextURL(p));
   // A lagging page must not silently remove a deadline imported from a decision letter.
   if (
     (revision(prior) &&
@@ -434,7 +505,7 @@ export function applyCheck(p, read, now) {
   p.retries = 0;
   const result = updateFromRead(p, read, now);
   p.next = now + p.interval * 3600000;
-  if (finished(stage(p.history.at(-1).text, p.url))) p.auto = false;
+  if (finished(stage(p.history.at(-1).text, contextURL(p)))) p.auto = false;
   if (!p.due) p.deadlineAlert = false;
   return result;
 }

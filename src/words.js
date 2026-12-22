@@ -1,4 +1,99 @@
 export const messages = {
+  confirmed: ["已核实的首轮外审日期", "Confirmed first external review"],
+  confirmedHint: [
+    "仅在期刊明确给出日期时选填。只知道送审日时可留空结束日。与自动观察的审稿状态分开统计。",
+    "Optional. Use dates confirmed by the journal. Leave the end blank if unknown. These dates are analyzed separately from observed portal stages.",
+  ],
+  externalStart: ["首次送外审日期", "Sent for external review"],
+  externalEnd: ["首轮外审结束日", "First external review ended"],
+  invalidReviewDates: [
+    "请核对日期。送外审日须在投稿日及今天之间，结束日不得早于送外审日或晚于今天。",
+    "Check the dates. The start must be between submission and today. The end must be on or after the start and no later than today.",
+  ],
+  verifiedNote: [
+    "在编辑中填写期刊确认的日期，即可分别统计送外审前和首轮外审的耗时。",
+    "Add journal-confirmed dates in Edit for medians before and during the first external review.",
+  ],
+  live: ["仅跟踪刚才打开的标签页", "Observe the original tab only"],
+  liveActive: ["当前页跟踪中", "Watching open tab"],
+  liveHelp: [
+    "每 15 分钟读取原页面当前显示的状态。不刷新、不打开新网页，只有原页面自己更新时才能发现变化。关闭、重载、跳转或浏览器重启后需重新绑定。保持原始稿号和状态，勿填写自定义列名。",
+    "Reads the original document every 15 minutes. No reload or new visit. Changes appear only if that page updates itself. Reconnect after closing, reloading, navigation or browser restart. Keep the detected ID and status and leave custom headers blank.",
+  ],
+  liveEnded: [
+    "无法继续核对原页面。请重新打开稿件列表并点击扩展图标。",
+    "Original document unavailable or changed. Open the list and click the toolbar icon again.",
+  ],
+  portals: ["出版商入口", "Author portals"],
+  portalIntro: [
+    "点击下方名称会打开该机构的公开入口。请自行登录，找到稿号与状态同时可见的页面，点击扩展图标。",
+    "Select a name to open its public site. Sign in yourself, find a page that shows the ID and status together, then click the extension icon.",
+  ],
+  portalEnd: [
+    "添加后先用「立即查询」对照原页。只有获准自动访问、能直接重开的只读列表才适合定时查询。遇到验证码、临时链接或稿号缺失，请改用当前页读取或导入通知。",
+    "Use Check now to compare with the original. Schedule only repeatable, read-only pages where automated access is allowed. For temporary links, challenges or missing IDs, read the current page or import a notice.",
+  ],
+  stats: ["投稿统计", "Statistics"],
+  statsTitle: ["我的投稿记录", "My submission history"],
+  byJournal: ["按期刊统计", "Statistics by journal"],
+  allJournals: ["全部期刊", "All journals"],
+  batch: ["查询已启用的稿件", "Check scheduled papers"],
+  batchBusy: ["正在核对…", "Checking…"],
+  batchDone: [
+    "本轮查询结束，请查看各稿件的最近核对时间与提醒。",
+    "Check finished. See each paper’s last result and alerts.",
+  ],
+  method: ["统计口径与限制", "How these estimates work"],
+  initialMetric: ["初审耗时中位数", "Median initial stage"],
+  reviewMetric: ["审稿耗时中位数", "Median review stage"],
+  revisionMetric: ["返修轮次", "Revision rounds"],
+  successMetric: ["个人接收率", "Acceptance rate"],
+  explain1: [
+    "初审从投稿日算到首次观察到进入审稿或直接决定，仅计有前置状态的完整记录。直接决定包括返修、接收和拒稿。",
+    "Initial time runs from submission to first observed review or a direct request to revise, acceptance or rejection. A preceding initial stage is required.",
+  ],
+  explain2: [
+    "每段审稿从观察到进入审稿算到意见已齐、待决定或明确决定。中途才开始跟踪、尚未结束或起止不清的时段不计入。系统状态不能证明已送外审。",
+    "Each review span runs from observed entry into review to completed reports, pending decision or a decision. Ongoing, incomplete and mid-stage starts are excluded. A status alone cannot prove external peer review.",
+  ],
+  explain3: [
+    "连续的大小修或修改要求计一轮。接收率为明确接收数除以接收与拒稿之和，不将进行中、撤回或仅显示已发表的记录算作结果。",
+    "Consecutive requests to revise count once. Acceptance is accepted divided by accepted plus rejected. Active, withdrawn and published-only records are excluded.",
+  ],
+  explain4: [
+    "基于所选期刊的全部本机历史，独立于下方筛选。时间按本机自然日算，首次观察可能晚于实际变化。缺少完整样本时显示横线。",
+    "Uses all local histories for the selected journal, independent of list filters. Dates are observed local calendar days and may lag real transitions. A dash means insufficient data.",
+  ],
+  truncated: [
+    "有稿件达到 150 条历史上限，统计可能不完整。",
+    "At least one history has reached 150 entries. Estimates may be incomplete.",
+  ],
+  export: ["导出日历", "Calendar export"],
+  download: ["下载 .ics", "Download .ics"],
+  calendarIntro: [
+    "可选择今天及未来的未结束返修期限。导出文件只含匿名代号、日期、提醒及日历技术字段，不含稿号、期刊、标题或网址。",
+    "Choose upcoming or current deadlines for open papers. The file contains anonymous references, dates, reminders and calendar metadata. IDs, journals, titles and URLs are omitted.",
+  ],
+  calendarEnd: [
+    "请按期刊时区核对日期，再导入 Apple 日历或 Outlook。文件是一次性快照，不会自动更新。重复导入可能产生重复事件。日历可能同步到你的云账户。提醒以客户端设置为准。",
+    "Check dates against the journal’s time zone before importing into Apple Calendar or Outlook. This is a snapshot. Importing twice can create duplicates. Your calendar may sync to the cloud. Alarm support varies.",
+  ],
+  noDates: [
+    "暂无可导出的未来或当日返修期限。请在编辑中填写。",
+    "No current or future deadlines. Add a due date in Edit.",
+  ],
+  changedDates: [
+    "记录已变化，请重新核对导出列表。",
+    "Records changed. Review the export list again.",
+  ],
+  scheduledTip: [
+    "仅查询已开启定时检查且已授权的投稿页",
+    "Only scheduled and authorized pages will be checked",
+  ],
+  noScheduled: [
+    "请先在编辑中启用定时检查",
+    "Enable scheduling on a record first",
+  ],
   resilience: [
     "断网、加载中或超时将推迟 30 分钟和 2 小时，仍失败则暂停。网页与已有返修决定冲突时，会保留原决定与期限。若修回后更换稿号，请在状态时间线中登记新稿号。",
     "Offline, loading and timeout failures retry after 30 minutes and then 2 hours before pausing. Conflicting earlier stages keep your revision and due date. Link a changed ID after resubmission from Status history.",

@@ -1,27 +1,33 @@
-PaperWatch Local 1.1.0 · 投稿追踪
+PaperWatch Local 1.2.0 · 投稿追踪
 
 简体中文
-1. 解压到固定目录。Chrome 打开 chrome://extensions 或 Edge 打开 edge://extensions
-2. 开启开发者模式，点击「加载已解压的扩展程序」。选择本文件和 manifest.json 所在的目录。
-3. 在新标签页点扩展图标可查看虚构案例。登录官网后，在显示稿号和状态的列表页点击图标添加稿件。
-4. 若网站允许，可对能直接重开的 HTTPS 只读列表授权。先点「立即查询」核对，再开启定时检查。
-5. 保持浏览器运行。遇到验证码或登录失效需自行处理。仅凭稿号无法查询私有记录。
-请勿录入密码、令牌或操作链接。记录保存在当前浏览器，未单独加密。通知以期刊正式信件为准。
-不支持的页面可手动记录，手动填写返修期限后可收到本机提醒。
 
-更新旧版请保留原目录并覆盖程序文件，然后在扩展管理页点击重新加载，避免卸载丢失数据。
-「导入通知」支持中英文稿号、状态和日期字段。登记修回新稿号前请核对正式来信。
+更新旧版时，将新版解压到原目录，在扩展管理页点「重新加载」。保留原路径，不要卸载，避免丢失本机记录。
+
+1. 新安装请解压到固定目录。Chrome 打开 chrome://extensions ，Edge 打开 edge://extensions 。
+2. 开启开发者模式，点「加载已解压的扩展程序」，选择含本文件和 manifest.json 的目录。
+3. 在新标签页点扩展图标可试用虚构案例。通过「出版商入口」自行登录，打开显示稿号和状态的列表，点击工具栏图标，核对后添加稿件。可以填代号。
+4. 若期刊允许，保存能直接重开的 HTTPS 只读列表页，点「立即查询」授权并对照原文。再到「编辑 / 更新」勾选定时检查，每 2、6、12 或 24 小时查询。浏览器须运行，设备须唤醒。
+5. 临时页面请留空网址。若提供「仅跟踪刚才打开的标签页」，可每 15 分钟读取该页自行更新的内容，不会刷新网页。重载、跳转或关闭后须重新绑定。也可「导入通知」或手动记录。
+6. 「投稿统计」可分期刊查看。仅在期刊明确告知时填写首轮外审日期，避免把页面的审稿状态当作实际送外审日期。
+7. 按决定信与期刊时区核对返修期限。选「导出日历」下载 .ics，导入 Apple 日历或 Outlook。只含代号和日期等必要信息，日历可能云同步。更改期限后请核对旧事件，避免重复导入。
+
+仅凭稿号无法查询私有记录。检查暂停时，请核对登录、权限和页面，处理后再启用。各刊页面不同，最终决定以正式通知为准。
+不要填密码、令牌、邀请或审批链接。记录保存在本浏览器配置中，未单独加密。定时查询会直接访问所选网站。
 
 English
-1. Extract the ZIP into a permanent folder. Open chrome://extensions or edge://extensions.
-2. Turn on Developer mode. Choose Load unpacked and select the folder with this file and manifest.json.
-3. Try the fictional demo from a new tab. For a paper, sign in on the journal website and click the toolbar icon on a list with both ID and status.
-4. If permitted, grant access to a stable read-only HTTPS list. Try Check now before scheduling.
-5. Keep the browser running. Renew your login and complete challenges on the journal site yourself.
-Never enter passwords, secret links or action URLs. Records are local to this browser profile without separate encryption.
-You can also track by hand and enter a revision deadline for local reminders. Always verify the official decision letter.
 
-To update, replace the extension files at the original path and use Reload in the browser extension manager. Uninstalling may erase local records.
-Import notice accepts labelled ID, decision and optional date lines. Link a revised ID only after resubmission.
+To upgrade, extract into the original folder and use Reload in your extension manager. Keep that path. Uninstalling can erase your local records.
+
+1. For a first install, unzip into a permanent folder. Open chrome://extensions in Chrome or edge://extensions in Edge.
+2. Enable Developer mode, choose Load unpacked and select the folder containing this file and manifest.json.
+3. Click the toolbar icon on a new tab for a fictional preview. Choose Author portals and sign in yourself. Click the toolbar icon where both ID and status are visible. Check the detected pair before saving. An alias is fine.
+4. If allowed, save a repeatable read-only HTTPS author list. Use Check now to grant that site access and compare the result. Enable checks every 2, 6, 12 or 24 hours in Edit / update. Keep the browser running and device awake.
+5. Leave temporary URLs blank. If offered, Observe the original tab only reads a self-updating document every 15 minutes without reloading. Reconnect after a reload, navigation or closure. Import notice and manual edits are also available.
+6. Filter Statistics by journal. Enter first external review dates only when the journal confirms them. These are separate from observed stages.
+7. Verify the deadline and journal time zone. Use Calendar export to download an .ics file for Apple Calendar or Outlook. It uses reference codes and dates. Your calendar may sync. Check old events after changes to avoid duplicates.
+
+An ID alone cannot retrieve private records. If checks pause, verify the session, permissions and layout before enabling again. Journal pages vary. Rely on the official decision letter.
+Never enter passwords, tokens, invitation or action links. Records stay in this browser profile without separate encryption. Scheduled checks contact the selected sites directly.
 
 https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local
