@@ -1,0 +1,100 @@
+import { chromium } from "playwright";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm, mkdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import assert from "node:assert/strict";
+// Provide the immutable v1.0.0 release ZIP as the first argument. Test only fresh profiles.
+if (!process.argv[2])
+  throw new Error("Pass the previous release ZIP as the first argument");
+const previous = resolve(process.argv[2]);
+assert.equal(
+  createHash("sha256").update(readFileSync(previous)).digest("hex"),
+  "bf46cab5516f3ed04fabbd3d043aa2162ec657176a6fa7e5c55b5841e6a8e8d3",
+);
+const root = await mkdtemp(join(tmpdir(), "pw-upgrade-")),
+  src = join(root, "src"),
+  profile = join(root, "profile");
+const reqs = [];
+let previousID, snapshot;
+try {
+  await mkdir(src);
+  for (const version of ["1.0.0", "1.1.0"]) {
+    execFileSync("unzip", [
+      "-oq",
+      version === "1.0.0"
+        ? previous
+        : resolve("dist/PaperWatch-Local-" + version + ".zip"),
+      "-d",
+      src,
+    ]);
+    const c = await chromium.launchPersistentContext(profile, {
+      channel: "chromium",
+      headless: true,
+      args: [
+        "--disable-extensions-except=" + src,
+        "--load-extension=" + src,
+        "--no-first-run",
+      ],
+    });
+    try {
+      c.setDefaultTimeout(9000);
+      await c.route(/^https?:/, (r) => {
+        reqs.push(r.request().url());
+        return r.abort();
+      });
+      const sw =
+        c.serviceWorkers()[0] || (await c.waitForEvent("serviceworker"));
+      const id = sw.url().split("/")[2];
+      const p = await c.newPage();
+      await p.goto("chrome-extension://" + id + "/dashboard.html");
+      await p.waitForFunction(() => document.querySelector("h1").innerText);
+      assert.equal(
+        await p.evaluate(() => chrome.runtime.getManifest().version),
+        version,
+      );
+      const read = () =>
+        p.evaluate(
+          async () =>
+            (await chrome.storage.local.get("paperwatch")).paperwatch.papers,
+        );
+      if (version === "1.0.0") {
+        previousID = id;
+        await p.click("#add");
+        for (const [field, val] of Object.entries({
+          journal: "Example Journal",
+          id: "EX-541",
+          status: "Minor Revision",
+          submitted: "2026-01-02",
+          due: "2099-12-21",
+          title: "Fictional alias",
+        }))
+          await p.fill("#" + field, val);
+        await p.click("#save");
+        await p.locator("#editor").waitFor({ state: "hidden" });
+        snapshot = await read();
+        assert.equal(snapshot.length, 1);
+        console.log("Old extension created a complete fictional record");
+      } else {
+        assert.equal(id, previousID);
+        const fresh = await read();
+        assert.deepEqual(fresh, snapshot);
+        await p.getByText("Fictional alias", { exact: true }).waitFor();
+        await p.click(".expand");
+        assert.match(await p.innerText(".dates"), /2099-12-21/);
+        assert.match(await p.innerText(".more"), /Minor Revision/);
+        assert.equal(await p.locator("#notice").isVisible(), true);
+        console.log(
+          "PASS 1.0.0 → 1.1.0. Same extension ID, exact stored record, deadline and history, new notice mode.",
+        );
+      }
+    } finally {
+      await c.close();
+    }
+  }
+  assert.deepEqual(reqs, []);
+} finally {
+  await rm(root, { recursive: true, force: true });
+}

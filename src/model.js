@@ -75,8 +75,73 @@ export function normalize(s) {
     .replace(/\s+/g, " ")
     .trim();
 }
-export function stage(s) {
+export function stage(s, url = "") {
   s = normalize(s);
+  // Some portals assign a very different meaning to "pending review".
+  if (/^pending review$/i.test(s))
+    return siteName(url) === "MDPI · SuSy" ? "screening" : "other";
+  if (
+    /^(?:submission passed technical check|editor appointed|editor assignment pending|editor evaluating revision|awaiting editor assignment|待分配|编辑处理中)$/i.test(
+      s,
+    )
+  )
+    return "editor";
+  if (
+    /^(?:submission in progress|reviewer accepted|decision sent|reviews? received|review received|review completed|one review received|待审|已收到审稿意见)$/i.test(
+      s,
+    )
+  )
+    return "other";
+  if (
+    /^(?:revision being processed|revised version submitted|revision under consideration|修订稿已提交|已提交修回稿)$/i.test(
+      s,
+    )
+  )
+    return "resubmitted";
+  if (
+    /^(?:submission checks|initial submission checks|administrative screening|in quality check|quality control|awaiting admin processing|formal check|技术检查中|形式审核)$/i.test(
+      s,
+    )
+  )
+    return "screening";
+  if (
+    /^(?:awaiting (?:reviewer|referee) invitation|reviewer invitations sent|reviewers? being invited|寻找审稿人|审稿人邀请中)$/i.test(
+      s,
+    )
+  )
+    return "invited";
+  if (
+    /^(?:reviewers? agreed|peer reviewers? assigned|awaiting referee reports|referees assigned|外审|审理中)$/i.test(
+      s,
+    )
+  )
+    return "review";
+  if (
+    /^(?:pending final decision|awaiting (?:a |editor-in-chief |deputy editor |senior editor )?decision|editor decision pending|under final assessment|等待编辑决定|待终审)$/i.test(
+      s,
+    )
+  )
+    return "decision";
+  if (
+    /^(?:revision requested by editor|revisions required|revisions requested|revise|修改后再审|退修中|待作者修改)$/i.test(
+      s,
+    )
+  )
+    return "revise";
+  if (/^(?:pending (?:major or minor|minor or major) revisions?)$/i.test(s))
+    return "revise";
+  if (
+    /^(?:pending english editing|pending conversion|proofreading|in proof|awaiting author proof|production in progress|typesetting|制作中)$/i.test(
+      s,
+    )
+  )
+    return "proof";
+  if (
+    /(?:\b(?:previous|former|outdated|previously|formerly|without|whether|before|after|awaiting confirmation|invited to submit)\b|未修订|尚无|暂未|已取消|审核未|等待送审|[;；]|\b(?:rejected|accepted|withdrawn)\b.*(?:revision|under review)|(?:revision|under review).*\b(?:accepted|rejected|withdrawn)\b)/i.test(
+      s,
+    )
+  )
+    return "other";
   if (
     /\d+\s*(?:of|\/|reviews?\b)|\b(?:minor\b.+\bmajor|major\b.+\bminor)|(?:小修.*大修|大修.*小修)/i.test(
       s,
@@ -110,7 +175,8 @@ export function validDate(s) {
   return Number.isFinite(+d) && dateKey(d) === s;
 }
 export function safeURL(s) {
-  if (typeof s !== "string" || s.length > 500) return "";
+  if (typeof s !== "string" || s.length > 500 || /[\u0000-\u0020\\]/.test(s))
+    return "";
   try {
     const u = new URL(s);
     if (
@@ -125,6 +191,13 @@ export function safeURL(s) {
     )
       return "";
     const path = decodeURIComponent(u.pathname + u.hash);
+    const seen = new Set();
+    if (
+      /(?:^|[\/#])(?:edit|cancel|submitrevision|upload|process|unsubscribe|revise|invite|respond|register|changepassword|payment|logout|signout|returntoauthor)(?:[\/.#_-]|$)/i.test(
+        path,
+      )
+    )
+      return "";
     if (
       /(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-f0-9]{24})/i.test(
         path,
@@ -138,6 +211,8 @@ export function safeURL(s) {
     )
       return "";
     for (const [key, v] of u.searchParams) {
+      if (seen.has(key.toLowerCase()) || /^[a-f0-9]{16,}$/i.test(v)) return "";
+      seen.add(key.toLowerCase());
       if (
         !/^(?:page|tab|view|journal|folder|lang|status|role|section|dashboard)$/i.test(
           key,
@@ -158,17 +233,27 @@ export const pattern = (url) => new URL(url).origin + "/*";
 export const formatID = (s) => normalize(s).toUpperCase();
 export function cleanID(s) {
   const v = normalize(s);
-  return /^[\w][\w.:/-]{1,79}$/.test(v) && !v.includes("://") ? v : "";
+  return /^[\w][\w.:/-]{1,79}$/.test(v) &&
+    !v.includes("://") &&
+    !/^(?:unknown|pending|none|null|undefined|n\/a|not-assigned|tbd|draft|nan)$/i.test(
+      v,
+    )
+    ? v
+    : "";
 }
 export const sameRound = (a, b) =>
   stage(a) === stage(b) || (revision(stage(a)) && revision(stage(b)));
-export function pairUpdate(p, raw, now, by = "page") {
+export function pairUpdate(p, raw, now, by = "page", previousID = "") {
   const text = normalize(raw);
   if (!candidate(text)) return "unknown";
-  const k = stage(text);
+  const k = stage(text, p.url);
   if (k === "other" && by === "page") return "unknown";
   const prev = p.history.at(-1);
-  if (prev && normalize(prev.text).toLowerCase() === text.toLowerCase()) {
+  if (
+    !previousID &&
+    prev &&
+    normalize(prev.text).toLowerCase() === text.toLowerCase()
+  ) {
     p.checked = now;
     p.problem = "";
     return "same";
@@ -179,12 +264,42 @@ export function pairUpdate(p, raw, now, by = "page") {
     p.due = "";
     p.reminded = "";
   }
-  p.history.push({ text, at: now, by });
+  p.history.push({
+    text,
+    at: now,
+    by,
+    ...(previousID ? { previousID, newID: p.id } : {}),
+  });
   p.history = p.history.slice(-150);
   if (prev) p.unread = true;
   p.checked = now;
   p.problem = "";
   return prev ? "changed" : "new";
+}
+// Link two submission rounds only through the explicit confirmation form.
+export function newRound(p, id, now) {
+  const newID = cleanID(id);
+  if (
+    !newID ||
+    !p?.history?.length ||
+    formatID(p.id) === formatID(newID) ||
+    finished(stage(p.history.at(-1).text, p.url)) ||
+    p.history.some(
+      (e) => e.previousID && formatID(e.previousID) === formatID(newID),
+    )
+  )
+    return false;
+  const previous = p.id;
+  p.id = newID;
+  p.due = "";
+  p.reminded = "";
+  p.deadlineAlert = false;
+  p.auto = false;
+  p.retries = 0;
+  p.attempt = 0;
+  p.version++;
+  pairUpdate(p, "Revision Submitted", now, "manual", previous);
+  return true;
 }
 export function dueNotice(p, today = dateKey()) {
   if (!p.due || finished(stage(p.history.at(-1).text))) return "";
@@ -278,7 +393,7 @@ export function updateFromRead(p, read, now) {
     read.problem ||
     (!value
       ? "missing"
-      : !candidate(value) || stage(value) === "other"
+      : !candidate(value) || stage(value, p.url) === "other"
         ? "unknown"
         : "");
   if (reason) {
@@ -286,5 +401,40 @@ export function updateFromRead(p, read, now) {
     p.auto = false;
     return "paused";
   }
+  const prior = stage(p.history.at(-1).text, p.url);
+  const next = stage(value, p.url);
+  // A lagging page must not silently remove a deadline imported from a decision letter.
+  if (
+    (revision(prior) &&
+      !revision(next) &&
+      !["resubmitted", "proof", "accepted", "rejected", "closed"].includes(
+        next,
+      )) ||
+    (finished(prior) && prior !== next)
+  ) {
+    p.problem = "verifyChange";
+    p.auto = false;
+    return "paused";
+  }
   return pairUpdate(p, value, now);
+}
+
+// A temporary transport problem must not erase a reading or keep retrying indefinitely.
+export function applyCheck(p, read, now) {
+  p.attempt = now;
+  p.version++;
+  const temporary = ["timeout", "offline", "loading"].includes(read.problem);
+  if (p.auto && temporary && (p.retries || 0) < 2) {
+    p.problem = read.problem;
+    const delay = (p.retries || 0) === 0 ? 30 : 120;
+    p.retries = (p.retries || 0) + 1;
+    p.next = now + delay * 60000;
+    return "retry";
+  }
+  p.retries = 0;
+  const result = updateFromRead(p, read, now);
+  p.next = now + p.interval * 3600000;
+  if (finished(stage(p.history.at(-1).text, p.url))) p.auto = false;
+  if (!p.due) p.deadlineAlert = false;
+  return result;
 }

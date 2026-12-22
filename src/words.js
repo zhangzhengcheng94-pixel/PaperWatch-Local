@@ -1,4 +1,79 @@
 export const messages = {
+  resilience: [
+    "断网、加载中或超时将推迟 30 分钟和 2 小时，仍失败则暂停。网页与已有返修决定冲突时，会保留原决定与期限。若修回后更换稿号，请在状态时间线中登记新稿号。",
+    "Offline, loading and timeout failures retry after 30 minutes and then 2 hours before pausing. Conflicting earlier stages keep your revision and due date. Link a changed ID after resubmission from Status history.",
+  ],
+  verifyChange: [
+    "网页与返修或终稿记录不一致。已暂停并保留原状态和截止日，请查阅决定信后手动核对。",
+    "The page conflicts with a revision or final decision. Checks paused. The previous status and deadline were kept. Verify the decision letter.",
+  ],
+  round: ["登记修回新稿号", "Link revised ID"],
+  roundInstructions: [
+    "仅在修回已提交且期刊更换了稿号时使用。保存后会保留历史、清除本轮期限并暂停定时查询。核对新页面后再启用。",
+    "Use only after submitting a revision with a different ID. This keeps the timeline, clears the old due date and pauses scheduling. Verify the new portal page before resuming.",
+  ],
+  previousID: ["上一稿号", "Previous ID"],
+  nextID: ["期刊分配的新稿号", "New ID assigned by the journal"],
+  roundConfirm: [
+    "我已提交修回稿，并确认属于同一篇稿件",
+    "I submitted the revision and verified that both IDs refer to the same paper.",
+  ],
+  roundInvalid: [
+    "请检查新稿号，不可为空、重复或使用旧轮次编号。",
+    "Enter a valid, unused ID for the new round.",
+  ],
+  roundSaved: [
+    "已保留原时间线，定时查询已暂停。",
+    "Timeline preserved. Scheduling is paused.",
+  ],
+  retry: [
+    "暂时无法读取，将按计划重试。",
+    "Temporarily unavailable. A retry is scheduled.",
+  ],
+  retrying: ["等待重试", "Retry scheduled"],
+  loading: [
+    "投稿页尚未就绪，请核对网络或页面加载情况。",
+    "The portal was not ready. Check connectivity and page loading.",
+  ],
+  offline: [
+    "当前浏览器离线，保留上次结果。",
+    "Browser offline. Last confirmed status retained.",
+  ],
+  overflow: [
+    "页面记录过多，已停止读取。请选择较小的分页或手动核对。",
+    "Page too large to check safely. Use a smaller page or review manually.",
+  ],
+  notice: ["导入通知", "Import notice"],
+  noticeHelp: [
+    "仅在本机提取稿号、决定或状态，以及可选的投稿日和返修截止日。不会读取邮箱、保存原文或打开链接。请去掉姓名、正文和引用的旧邮件。",
+    "Paste only labelled fields from one message. The parser runs locally, never reads your inbox, stores no original message and opens no links. Remove names, narrative and quoted replies.",
+  ],
+  fieldsOnly: [
+    "每行一项，稿号和状态必填",
+    "One field per line. Include the ID and decision or status.",
+  ],
+  recognize: ["提取并核对", "Review fields"],
+  sample: ["填入虚构示例", "Try an example"],
+  noticeInvalid: [
+    "未能确认字段。请按示例只保留带标签的稿号、状态和无歧义的日期。支持中文日期、英文月份或 YYYY-MM-DD。",
+    "Could not verify fields. Use labelled ID and status lines and optional dates in YYYY-MM-DD, Chinese or English month form.",
+  ],
+  noticeConflict: [
+    "出现冲突字段或历史引文。请选择一封通知中的一篇稿件。",
+    "Conflicting fields or quoted replies. Use one notice about one paper.",
+  ],
+  verifyNotice: [
+    "保存前请核对期刊、稿号、决定和时区。手动导入不会访问网站。",
+    "Check the journal, ID, decision and time zone before saving. This import makes no site visit.",
+  ],
+  imported: ["通知导入", "Notice import"],
+  reviewNew: ["核对后新建", "Review new paper"],
+  reviewExisting: ["核对后更新", "Review update"],
+
+  overdueCheck: [
+    "已过计划时间，等待浏览器检查",
+    "Scheduled time passed. Waiting for the browser.",
+  ],
   stale: [
     "此稿已在另一处更新。请关闭后重新编辑。",
     "The record changed elsewhere. Close this window and edit again.",

@@ -155,8 +155,28 @@ async function layoutTests(c) {
       .rows,
     [],
   );
+  await portal.setContent(
+    '<section aria-busy="true">' + table() + "</section>",
+  );
+  assert.equal((await portal.evaluate(readPage)).problem, "loading");
+  await portal.setContent(
+    "<table><tr><th>Manuscript ID</th><th>Status</th></tr>" +
+      Array.from(
+        { length: 201 },
+        (_, i) => "<tr><td>X-" + i + "</td><td>With Editor</td></tr>",
+      ).join("") +
+      "</table>",
+  );
+  assert.deepEqual(await portal.evaluate(readPage), {
+    rows: [],
+    problem: "overflow",
+  });
   await portal.close();
-  console.log("DOM cases passed", scenarios.length);
+  console.log(
+    "DOM cases passed",
+    scenarios.length,
+    "plus custom columns, busy and overflow tests",
+  );
 }
 async function dashboardTest() {
   const { c, p, w } = await launch(resolve(process.env.TEST_SRC || "src"));
@@ -174,6 +194,7 @@ async function dashboardTest() {
     await p.getByText("我的投稿").waitFor();
     if (process.env.DOCS) await p.screenshot({ path: "docs/zh.png" });
     await p.click("#mask");
+    await p.getByText("显示详情", { exact: true }).waitFor();
     const masked = await p.innerText("body");
     assert.doesNotMatch(
       masked,
@@ -195,12 +216,83 @@ async function dashboardTest() {
     assert.match(await p.innerText("#warn"), /网址/);
     await p.fill("#url", "");
     await p.click("#save");
-    await p.getByText("审稿意见已齐", { exact: true }).waitFor();
+    await p.locator("#editor").waitFor({ state: "hidden" });
+    await p
+      .locator("#papers")
+      .getByText("审稿意见已齐", { exact: true })
+      .waitFor();
     assert.equal((await state(p)).length, 1);
     await p.click(".expand");
     p.once("dialog", (d) => d.accept());
     await p.click(".danger");
     await until(p, (s) => !s.length);
+    await p.click("#notice");
+    if (process.env.DOCS) {
+      await p.click("#noticeDemo");
+      await p
+        .locator("#pasteDialog")
+        .screenshot({ path: "docs/notice-zh.png" });
+    }
+    await p.fill("#excerpt", "稿号：EX-112\n稿件编号：EX-115\n决定：小修");
+    await p.click("#recognize");
+    assert.match(await p.innerText("#result"), /冲突/);
+    await p.fill(
+      "#excerpt",
+      "From: fictional@example.invalid\nDo not record any of this text\n稿件编号：EX-115\n决定：小修\n返修截止日：2099年5月30日",
+    );
+    await p.click("#recognize");
+    await p.click("#result button");
+    assert.equal(await p.inputValue("#id"), "EX-115");
+    assert.equal(await p.inputValue("#due"), "2099-05-30");
+    await p.fill("#journal", "Demo bulletin");
+    await p.fill("#submitted", dateKey());
+    await p.click("#save");
+    await p.locator("#editor").waitFor({ state: "hidden" });
+    assert.equal((await state(p))[0].history[0].by, "notice");
+    assert.doesNotMatch(
+      JSON.stringify(await state(p)),
+      /fictional@example|Do not record/,
+    );
+    await p.click("#notice");
+    await p.fill(
+      "#excerpt",
+      "Manuscript ID: EX-115\nStatus: Revision Submitted",
+    );
+    await p.click("#recognize");
+    await p.locator("#result button").first().click();
+    assert.equal(await p.inputValue("#due"), "");
+    await p.click("#save");
+    await p.locator("#editor").waitFor({ state: "hidden" });
+    assert.equal((await state(p))[0].history.length, 2);
+    await p.click(".expand");
+    await p.getByText("登记修回新稿号", { exact: true }).first().click();
+    await p.fill("#newID", "EX-115.R1");
+    await p.check("#roundConfirm");
+    await p.click("#saveRound");
+    await p.locator("#roundDialog").waitFor({ state: "hidden" });
+    const revised = (await state(p))[0];
+    assert.equal(revised.id, "EX-115.R1");
+    assert.equal(revised.history.length, 3);
+    assert.equal(revised.history.at(-1).previousID, "EX-115");
+    assert.equal(revised.auto, false);
+    await p.click("#mask");
+    await p.getByText("显示详情", { exact: true }).waitFor();
+    await p.reload();
+    await p.getByText("显示详情", { exact: true }).waitFor();
+    assert.doesNotMatch(await p.innerText("body"), /EX-115|Demo bulletin/);
+    await p.click("#mask");
+    await p.click("#lang");
+    await p.locator('html[lang="en"]').waitFor();
+    await p.click("#notice");
+    await p.click("#noticeDemo");
+    if (process.env.DOCS)
+      await p
+        .locator("#pasteDialog")
+        .screenshot({ path: "docs/notice-en.png" });
+    await p.click("#recognize");
+    await p.locator("#result button").first().waitFor();
+    await p.keyboard.press("Escape");
+    assert.equal(await p.inputValue("#excerpt"), "");
     assert.equal(visits, 0);
     console.log(
       "Original distribution passed without host grants. Language, masking, validation, manual record, deletion.",
@@ -320,8 +412,18 @@ async function networkTest(src) {
     );
     assert.equal(same.find((x) => x.id === "EX-123").history.length, 2);
     assert.equal((await notes()).length, 2);
+    // A lagging page cannot override an open revision request, even after an alert.
+    pageHTML = table("With Editor", "Under Review");
+    await row.getByText("Check now", { exact: true }).click();
+    const stale = await until(p, (s) =>
+      s.some((x) => x.problem === "verifyChange"),
+    );
+    const guarded = stale.find((x) => x.id === "EX-123");
+    assert.equal(guarded.history.at(-1).text, "Minor Revision");
+    assert.equal(guarded.auto, false);
     // One saved header mapping on the same URL must not affect the other record.
     await row.getByText("Edit / update", { exact: true }).click();
+    await p.check("#auto");
     await p.locator("#headers summary").click();
     await p.fill("#idHeader", "Tracking code");
     await p.fill("#statusHeader", "Workflow phase");

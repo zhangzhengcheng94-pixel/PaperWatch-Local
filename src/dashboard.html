@@ -26,6 +26,7 @@
           <span id="overview"></span>
         </div>
         <div class="actions">
+          <button id="notice" data-msg="notice"></button>
           <button id="test" data-msg="test"></button
           ><button id="mask" data-msg="mask"></button>
         </div>
@@ -47,15 +48,67 @@
       </section>
       <div id="papers"></div>
       <footer>
-        <b>PaperWatch Local 1.0</b><span data-msg="footer"></span>
+        <b>PaperWatch Local 1.1</b><span data-msg="footer"></span>
       </footer>
     </main>
+    <dialog id="roundDialog">
+      <form id="roundForm" autocomplete="off">
+        <div class="between">
+          <h2 data-msg="round"></h2>
+          <button type="button" class="close">×</button>
+        </div>
+        <p data-msg="roundInstructions"></p>
+        <div class="grid">
+          <label
+            ><span data-msg="previousID"></span><input id="oldID" readonly
+          /></label>
+          <label
+            ><span data-msg="nextID"></span
+            ><input id="newID" required maxlength="80" spellcheck="false"
+          /></label>
+        </div>
+        <label class="inline"
+          ><input id="roundConfirm" type="checkbox" required /><span
+            data-msg="roundConfirm"
+          ></span
+        ></label>
+        <p id="roundWarn" role="alert"></p>
+        <div class="between">
+          <button type="button" class="close" data-msg="cancel"></button
+          ><button class="primary" id="saveRound" data-msg="save"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="pasteDialog">
+      <div class="between">
+        <h2 data-msg="notice"></h2>
+        <button type="button" class="close">×</button>
+      </div>
+      <p data-msg="noticeHelp"></p>
+      <label
+        ><span data-msg="fieldsOnly"></span>
+        <textarea
+          id="excerpt"
+          spellcheck="false"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          rows="6"
+        ></textarea>
+      </label>
+      <div class="between">
+        <button id="noticeDemo" data-msg="sample"></button
+        ><button id="recognize" class="primary" data-msg="recognize"></button>
+      </div>
+      <div id="result" role="status"></div>
+    </dialog>
     <dialog id="editor">
       <form id="edit" autocomplete="off">
         <div class="between">
           <h2 id="formtitle"></h2>
           <button type="button" class="close">×</button>
         </div>
+        <p id="fromNotice" hidden data-msg="verifyNotice"></p>
         <div class="grid">
           <label
             ><span data-msg="journal"></span

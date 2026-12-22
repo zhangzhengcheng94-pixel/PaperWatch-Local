@@ -25,15 +25,16 @@ export function readPage(columns = []) {
   });
   const idLabel = columns.length
     ? exact(columns[0])
-    : /^(?:(?:manuscript|submission|article|paper|tracking|reference|ms\.?|document|journal manuscript)\s*(?:number|num|no\.?|id|ref\.?|#|code)|稿件编号|稿号|文章编号|稿件号|投稿编号|论文编号|稿件ID|稿件号码|编号)$/i;
+    : /^(?:(?:manuscript|submission|article|paper|tracking|reference|ms\.?|document|journal manuscript|manuscript reference|submission reference)\s*(?:number|num|no\.?|id|ref\.?|#|code)|稿件编号|稿号|文章编号|稿件号|投稿编号|论文编号|稿件ID|稿件号码|登记号|稿件编码|论文号|编号|manuscript reference|submission reference|reference no\.?)$/i;
   const statusLabel = columns.length
     ? exact(columns[1])
-    : /^(?:(?:(?:current|peer review|review|editorial|manuscript|article|paper|submission|processing|author|latest)\s+){0,3}(?:status|stage)|状态|当前状态|稿件状态|处理状态|流程状态|审稿状态|进度|稿件进度|投稿状态|当前进度)$/i;
+    : /^(?:(?:(?:current|peer review|review|editorial|manuscript|article|paper|submission|processing|author|latest)\s+){0,3}(?:status|stage)|状态|当前状态|稿件状态|处理状态|流程状态|审稿状态|进度|稿件进度|投稿状态|当前进度|稿件当前状态|稿件处理状态|审理状态|出版状态|稿件处理进度|稿件进展|workflow status|status of submission)$/i;
   const label = (s) =>
     clean(s)
       .replace(/[:*▲▼↑↓↕]+$/, "")
       .trim();
   const rows = [];
+  let overflow = false;
   function add(id, status) {
     id = clean(id).replace(
       /^(?:(?:manuscript|article|submission|paper) (?:id|number)|稿件编号|稿号)\s*:\s*/i,
@@ -54,6 +55,11 @@ export function readPage(columns = []) {
     )
       return;
     if (
+      rows.length >= 200 &&
+      !rows.some((r) => r.id === id && r.status === status)
+    )
+      overflow = true;
+    if (
       rows.length < 200 &&
       !rows.some((r) => r.id === id && r.status === status)
     )
@@ -70,6 +76,13 @@ export function readPage(columns = []) {
     )
   )
     return { problem: "login", rows: [] };
+  if (
+    q(
+      document,
+      '[aria-busy="true"],.loading-overlay,[role="progressbar"][aria-label="Loading"]',
+    ).some(visible)
+  )
+    return { problem: "loading", rows: [] };
   function fields() {
     const ids = new Set(),
       states = new Set();
@@ -86,18 +99,26 @@ export function readPage(columns = []) {
     };
   }
   const tableSelector = 'table,[role="table"],[role="grid"]';
-  for (const table of q(document, tableSelector).slice(0, 100)) {
+  const tables = q(document, tableSelector);
+  if (tables.length > 100) overflow = true;
+  for (const table of tables.slice(0, 100)) {
     let cols = null;
     const vertical = fields();
     const lines = q(table, 'tr,[role="row"]').filter(
       (r) => r.closest(tableSelector) === table && visible(r),
     );
+    if (lines.length > 600) overflow = true;
     for (const r of lines.slice(0, 600)) {
       const cells = q(
         r,
         'th,td,[role="cell"],[role="gridcell"],[role="columnheader"]',
       ).filter((c) => c.closest('tr,[role="row"]') === r);
       const v = cells.map((c) => label(text(c)));
+      if (cells.some((c) => c.colSpan > 1 || c.rowSpan > 1)) {
+        if (cells.some((c) => c.matches('th,[role="columnheader"]')))
+          cols = null;
+        continue;
+      }
       const i = v.findIndex((s) => idLabel.test(s)),
         j = v.findIndex((s) => statusLabel.test(s));
       if (i >= 0 && j >= 0) {
@@ -118,11 +139,22 @@ export function readPage(columns = []) {
     }
     if (!cols) vertical.emit();
   }
+  if (overflow) return { rows: [], problem: "overflow" };
   if (columns.length) return { rows, problem: rows.length ? "" : "layout" };
   const boxSelector =
-    'article,dl,[data-manuscript-id],[data-submission-id],.manuscript-card,.submission-card,[role="listitem"],.card,tr,li,[data-testid="manuscript-card"],[data-testid="submission-card"]';
-  for (const box of q(document, boxSelector).slice(0, 750)) {
+    'article,dl,[data-manuscript-id],[data-submission-id],.manuscript-card,.submission-card,[role="listitem"],.card,tr,li,[data-testid="manuscript-card"],[data-testid="submission-card"],.manuscript-item,.submission-item,[data-testid="submission-details"],.manuscript-details,.submission-details';
+  const boxes = q(document, boxSelector);
+  if (boxes.length > 750) return { rows: [], problem: "overflow" };
+  for (const box of boxes) {
     if (!visible(box)) continue;
+    if (
+      box.matches("li") &&
+      !box.querySelector(
+        "[data-label],.status,.manuscript-id,.submission-id,.manuscript-status,.submission-status",
+      ) &&
+      !/稿号|编号|manuscript|submission|article id/i.test(text(box))
+    )
+      continue;
     const pair = fields();
     pair.put(
       "Manuscript ID",
@@ -165,5 +197,6 @@ export function readPage(columns = []) {
     }
     pair.emit();
   }
+  if (overflow) return { rows: [], problem: "overflow" };
   return { rows, problem: rows.length ? "" : "layout" };
 }

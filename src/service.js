@@ -15,7 +15,8 @@ import {
   finished,
   dueNotice,
   pairUpdate,
-  updateFromRead,
+  applyCheck,
+  newRound,
   candidate,
 } from "./model.js";
 
@@ -105,8 +106,12 @@ async function readTab(tabId, columns = []) {
       .flatMap((f) => f.result?.rows || [])
       .filter((r) => cleanID(r.id) && candidate(r.status))
       .slice(0, 200);
-    const login = frames.some((f) => f.result?.problem === "login");
-    return { rows, problem: login ? "login" : rows.length ? "" : "layout" };
+    for (const reason of ["login", "overflow", "loading"])
+      if (frames.some((f) => f.result?.problem === reason))
+        return { rows: [], problem: reason };
+    if (frames.reduce((n, f) => n + (f.result?.rows?.length || 0), 0) > 200)
+      return { rows: [], problem: "overflow" };
+    return { rows, problem: rows.length ? "" : "layout" };
   } catch {
     return { rows: [], problem: "permission" };
   }
@@ -117,6 +122,11 @@ api.action.onClicked.addListener(async (tab) => {
   let result = allowed ? await readTab(tab.id) : { rows: [], problem: "" };
   const url = safeURL(tab.url);
   if (result.problem === "login") result.rows = [];
+  if (allowed) {
+    const current = await api.tabs.get(tab.id).catch(() => null);
+    if (!current || current.url !== tab.url)
+      result = { problem: "redirect", rows: [] };
+  }
   const key = crypto.randomUUID();
   const captures = await api.storage.session.get(null);
   await api.storage.session.remove(
@@ -150,7 +160,7 @@ async function readGroups(tabId, groups) {
       };
     }),
   );
-  for (const reason of ["login", "permission"])
+  for (const reason of ["login", "permission", "loading", "overflow"])
     if (results.some((r) => r.problem === reason))
       return { problem: reason, rows: [] };
   const rows = results.flatMap((r) => r.rows);
@@ -168,6 +178,7 @@ async function backgroundPage(url, records) {
     groups.get(schema).add(formatID(p.id));
   }
   if (!(await authorized(url))) return { problem: "permission" };
+  if (globalThis.navigator?.onLine === false) return { problem: "offline" };
   let tab,
     focus = false;
   const onActive = (a) => {
@@ -191,7 +202,10 @@ async function backgroundPage(url, records) {
       const reason = pageProblem(current.url, url);
       if (reason) return { problem: reason };
       const data = await readGroups(tab.id, groups);
-      if (data.problem === "login") return data;
+      if (data.problem === "login" || data.problem === "overflow") return data;
+      if (data.problem === "permission" && !(await authorized(url)))
+        return data;
+      if (data.problem === "permission") data.problem = "loading";
       const after = await api.tabs.get(tab.id);
       if (after.active || focus) {
         focus = true;
@@ -251,13 +265,7 @@ async function poll(url, key = null) {
         )
           continue;
         const now = Date.now();
-        p.attempt = now;
-        p.version++;
-        const action = updateFromRead(p, data, now);
-        p.next = now + p.interval * 3600000;
-        if (finished(stage(p.history.at(-1).text))) p.auto = false;
-        if (!p.due) p.deadlineAlert = false;
-        events.push(action);
+        events.push(applyCheck(p, data, now));
       }
       return events;
     });
@@ -267,9 +275,11 @@ async function poll(url, key = null) {
       ? "paused"
       : events.includes("changed")
         ? "changed"
-        : events.length
-          ? "same"
-          : "none";
+        : events.includes("retry")
+          ? "retry"
+          : events.length
+            ? "same"
+            : "none";
   } finally {
     running.delete(url);
   }
@@ -340,15 +350,23 @@ async function save(input) {
     const previous = p.history.at(-1)?.text;
     const changed = previous !== normalize(input.status);
     const staleDate =
-      previous && !sameRound(previous, input.status) && input.due === p.due;
+      previous &&
+      !input.noticeDue &&
+      !sameRound(previous, input.status) &&
+      input.due === p.due;
     const due =
       staleDate || finished(stage(input.status)) ? "" : input.due || "";
-    if (changed || input.fromPage)
+    p.url = url;
+    if (changed || input.fromPage || input.fromNotice)
       pairUpdate(
         p,
         input.status,
         now,
-        input.fromPage && stage(input.status) !== "other" ? "page" : "manual",
+        input.fromNotice
+          ? "notice"
+          : input.fromPage && stage(input.status, url) !== "other"
+            ? "page"
+            : "manual",
       );
     if (!due || p.due !== due) {
       p.reminded = "";
@@ -366,6 +384,7 @@ async function save(input) {
       submitted: input.submitted,
       due,
       problem: "",
+      retries: 0,
       next: now + interval * 3600000,
       version: p.version + 1,
     });
@@ -385,12 +404,32 @@ async function save(input) {
   return result;
 }
 async function route(m) {
+  if (m.op === "mask")
+    return mutate((s) => {
+      s.mask = !!m.mask;
+    });
   if (m.op === "lang")
     return mutate((s) => {
       s.lang = m.lang === "zh" ? "zh" : "en";
     });
   if (m.op === "test") return (await alertUser("test")) ? "testSent" : "denied";
   if (m.op === "save") return save(m.data);
+  if (m.op === "round")
+    return mutate((s) => {
+      const p = s.papers.find((t) => t.key === m.key);
+      if (!p || p.version !== m.version) return "stale";
+      if (
+        s.papers.some(
+          (t) =>
+            t !== p &&
+            formatID(t.id) === formatID(m.id) &&
+            (t.journal.toLowerCase() === p.journal.toLowerCase() ||
+              (p.url && p.url === t.url)),
+        )
+      )
+        return "duplicate";
+      return newRound(p, m.id, Date.now()) ? "roundSaved" : "roundInvalid";
+    });
   if (m.op === "check") {
     const p = (await state()).papers.find((t) => t.key === m.key);
     if (!p || !(await authorized(p.url))) return "permission";

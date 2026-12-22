@@ -9,7 +9,7 @@ manifest = json.loads((src / 'manifest.json').read_text('utf8'))
 assert not manifest.get('host_permissions') and not manifest.get('content_scripts')
 runtime = [
     'dashboard.html', 'dashboard.js', 'model.js', 'service.js', 'style.css',
-    'extract.js', 'manifest.json', 'words.js', '_locales/en/messages.json',
+    'extract.js', 'notice.js', 'manifest.json', 'words.js', '_locales/en/messages.json',
     '_locales/zh_CN/messages.json', *manifest['icons'].values()
 ]
 members = {name: src / name for name in runtime}
