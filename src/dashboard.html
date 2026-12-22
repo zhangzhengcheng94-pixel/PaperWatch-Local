@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PaperWatch Local</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="icons/48.png" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <img src="icons/48.png" alt="" /><b>PaperWatch <em>Local</em></b>
+        <div class="spacer"></div>
+        <button id="guide" data-msg="help"></button><button id="lang"></button
+        ><button class="primary" id="add" data-msg="add"></button>
+      </nav>
+    </header>
+    <main>
+      <div id="message" role="status" hidden></div>
+      <section id="capture" class="box" hidden></section>
+      <section class="hero">
+        <div>
+          <p class="kicker">PAPERWATCH &nbsp; / &nbsp; AUTHOR DESK</p>
+          <h1 data-msg="heading"></h1>
+          <span id="overview"></span>
+        </div>
+        <div class="actions">
+          <button id="test" data-msg="test"></button
+          ><button id="mask" data-msg="mask"></button>
+        </div>
+      </section>
+      <div class="bar">
+        <div id="filters"></div>
+        <input
+          type="search"
+          id="search"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <section id="empty" class="box" hidden>
+        <img src="icons/128.png" alt="" />
+        <h2 data-msg="start"></h2>
+        <p data-msg="how"></p>
+        <button id="demo" data-msg="demo"></button>
+      </section>
+      <div id="papers"></div>
+      <footer>
+        <b>PaperWatch Local 1.0</b><span data-msg="footer"></span>
+      </footer>
+    </main>
+    <dialog id="editor">
+      <form id="edit" autocomplete="off">
+        <div class="between">
+          <h2 id="formtitle"></h2>
+          <button type="button" class="close">×</button>
+        </div>
+        <div class="grid">
+          <label
+            ><span data-msg="journal"></span
+            ><input id="journal" required maxlength="110" spellcheck="false"
+          /></label>
+          <label
+            ><span data-msg="number"></span
+            ><input id="id" required maxlength="80" spellcheck="false"
+          /></label>
+          <label class="wide"
+            ><span data-msg="alias"></span
+            ><input id="title" maxlength="160" spellcheck="false"
+          /></label>
+          <label
+            ><span data-msg="submitted"></span
+            ><input type="date" id="submitted" required
+          /></label>
+          <label
+            ><span data-msg="due"></span><input type="date" id="due"
+          /></label>
+          <label class="wide"
+            ><span data-msg="raw"></span
+            ><input
+              id="status"
+              list="options"
+              maxlength="110"
+              required
+              spellcheck="false" /><datalist id="options"></datalist
+            ><small id="interpret"></small
+          ></label>
+          <label class="wide"
+            ><span data-msg="page"></span
+            ><input
+              id="url"
+              type="url"
+              placeholder="https://…"
+              maxlength="500"
+              spellcheck="false" /><small id="site"></small
+          ></label>
+        </div>
+        <details id="headers">
+          <summary data-msg="headers"></summary>
+          <small data-msg="headersInfo"></small>
+          <div class="grid">
+            <label
+              ><span data-msg="idHeader"></span
+              ><input id="idHeader" maxlength="48" spellcheck="false"
+            /></label>
+            <label
+              ><span data-msg="statusHeader"></span
+              ><input id="statusHeader" maxlength="48" spellcheck="false"
+            /></label>
+          </div>
+        </details>
+        <section class="schedule">
+          <div class="between">
+            <label class="inline"
+              ><input id="auto" type="checkbox" /><b data-msg="auto"></b></label
+            ><select id="interval"></select>
+          </div>
+          <p data-msg="terms"></p>
+        </section>
+        <p id="warn" role="alert"></p>
+        <div class="between">
+          <button type="button" class="close" data-msg="cancel"></button
+          ><button class="primary" id="save" data-msg="save"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="instructions">
+      <div class="between">
+        <h2 data-msg="help"></h2>
+        <button class="close">×</button>
+      </div>
+      <div id="helpbody"></div>
+    </dialog>
+    <template id="card">
+      <article class="box">
+        <div class="between">
+          <div class="source"></div>
+          <span class="unread"></span>
+        </div>
+        <div class="mainrow">
+          <span class="chip"></span>
+          <div class="body">
+            <h2></h2>
+            <p class="state"></p>
+          </div>
+          <button class="expand"></button>
+        </div>
+        <div class="dates"></div>
+        <p class="problem"></p>
+        <section class="more" hidden>
+          <div class="between">
+            <b class="histitle"></b><button class="copy"></button>
+          </div>
+          <ol></ol>
+          <div class="links"></div>
+        </section>
+        <div class="toolbar"></div></article
+    ></template>
+    <script type="module" src="dashboard.js"></script>
+  </body>
+</html>

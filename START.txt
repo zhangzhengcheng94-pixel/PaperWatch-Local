@@ -1,0 +1,21 @@
+PaperWatch Local 1.0.0 · 投稿追踪
+
+简体中文
+1. 解压到固定目录。Chrome 打开 chrome://extensions 或 Edge 打开 edge://extensions
+2. 开启开发者模式，点击「加载已解压的扩展程序」。选择本文件和 manifest.json 所在的目录。
+3. 在新标签页点扩展图标可查看虚构案例。登录官网后，在显示稿号和状态的列表页点击图标添加稿件。
+4. 若网站允许，可对能直接重开的 HTTPS 只读列表授权。先点「立即查询」核对，再开启定时检查。
+5. 保持浏览器运行。遇到验证码或登录失效需自行处理。仅凭稿号无法查询私有记录。
+请勿录入密码、令牌或操作链接。记录保存在当前浏览器，未单独加密。通知以期刊正式信件为准。
+不支持的页面可手动记录，手动填写返修期限后可收到本机提醒。
+
+English
+1. Extract the ZIP into a permanent folder. Open chrome://extensions or edge://extensions.
+2. Turn on Developer mode. Choose Load unpacked and select the folder with this file and manifest.json.
+3. Try the fictional demo from a new tab. For a paper, sign in on the journal website and click the toolbar icon on a list with both ID and status.
+4. If permitted, grant access to a stable read-only HTTPS list. Try Check now before scheduling.
+5. Keep the browser running. Renew your login and complete challenges on the journal site yourself.
+Never enter passwords, secret links or action URLs. Records are local to this browser profile without separate encryption.
+You can also track by hand and enter a revision deadline for local reminders. Always verify the official decision letter.
+
+https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local

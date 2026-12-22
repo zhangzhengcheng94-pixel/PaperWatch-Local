@@ -1,0 +1,27 @@
+"""Assemble only extension runtime files plus the license and local setup notes."""
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
+import json
+
+root = Path(__file__).resolve().parents[1]
+src = root / 'src'
+manifest = json.loads((src / 'manifest.json').read_text('utf8'))
+assert not manifest.get('host_permissions') and not manifest.get('content_scripts')
+runtime = [
+    'dashboard.html', 'dashboard.js', 'model.js', 'service.js', 'style.css',
+    'extract.js', 'manifest.json', 'words.js', '_locales/en/messages.json',
+    '_locales/zh_CN/messages.json', *manifest['icons'].values()
+]
+members = {name: src / name for name in runtime}
+members.update({'LICENSE': root / 'LICENSE', 'START.txt': root / 'START.txt'})
+build = root / 'dist'
+build.mkdir(exist_ok=True)
+outfile = build / ('PaperWatch-Local-' + manifest['version'] + '.zip')
+with ZipFile(outfile, 'w') as z:
+    for name, path in sorted(members.items()):
+        assert path.is_file() and not path.is_symlink()
+        info = ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+        info.create_system = 3
+        info.external_attr = 0o100644 << 16
+        z.writestr(info, path.read_bytes(), compress_type=ZIP_DEFLATED)
+print(outfile.name)

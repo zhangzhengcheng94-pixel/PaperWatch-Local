@@ -1,0 +1,7 @@
+{
+  "app": { "message": "PaperWatch Local · Journal tracker" },
+  "desc": {
+    "message": "Track journal submission status and revision deadlines. Optional scheduled checks of authorized HTTPS pages, with local alerts."
+  },
+  "open": { "message": "PaperWatch · Check this page and open your dashboard" }
+}

@@ -1,0 +1,432 @@
+import assert from "node:assert/strict";
+import { X509Certificate, createHash } from "node:crypto";
+import { createServer } from "node:https";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { chromium } from "playwright";
+import { mkdtemp, cp, readFile, writeFile, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { readPage } from "../src/extract.js";
+import { dateKey } from "../src/model.js";
+
+const url = "https://journal.example.invalid/author";
+const errors = [],
+  otherRequests = [];
+let visits = 0,
+  port = 0,
+  testCert;
+const table = (s1 = "With Editor", s2 = "Under Review") =>
+  "<table><tr><th>Manuscript Number</th><th>Title</th><th>Current Status</th></tr><tr><td>EX-12</td><td>Do not import this field</td><td>" +
+  s1 +
+  "</td></tr><tr><td>EX-123</td><td>Not stored</td><td>" +
+  s2 +
+  "</td></tr></table>";
+let pageHTML = table();
+const launch = async (src) => {
+  const c = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    headless: true,
+    viewport: { width: 1190, height: 940 },
+    args: [
+      "--disable-extensions-except=" + src,
+      "--load-extension=" + src,
+      "--no-proxy-server",
+      ...(port
+        ? [
+            "--host-resolver-rules=MAP journal.example.invalid 127.0.0.1:" +
+              port,
+            "--ignore-certificate-errors-spki-list=" + testCert,
+          ]
+        : []),
+    ],
+  });
+  c.setDefaultTimeout(8000);
+
+  c.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
+  await c.route(/^https?:/, (r) => {
+    if (port && r.request().url() === url) return r.continue();
+    if (!r.request().url().endsWith("/favicon.ico"))
+      otherRequests.push(r.request().url());
+    return r.abort();
+  });
+  const w = c.serviceWorkers()[0] || (await c.waitForEvent("serviceworker"));
+  const view = new URL("dashboard.html", w.url()).href;
+  const p = await c.newPage();
+  await p.goto(view);
+  await p.waitForFunction(() => document.querySelector("h1").innerText);
+  if ((await p.locator("html").getAttribute("lang")) !== "en")
+    await p.click("#lang");
+  await p.locator('html[lang="en"]').waitFor();
+  return { c, p, w, view };
+};
+const state = (p) =>
+  p.evaluate(
+    async () =>
+      (await chrome.storage.local.get("paperwatch")).paperwatch?.papers || [],
+  );
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(p, predicate, timeout = 20000) {
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    const s = await state(p);
+    if (predicate(s)) return s;
+    await wait(150);
+  }
+  throw new Error(
+    "Timed out waiting for record " + JSON.stringify(await state(p)),
+  );
+}
+async function layoutTests(c) {
+  const portal = await c.newPage();
+  const card =
+    "<article><div>Manuscript ID: ZZ-01</div><div>Status: With Editor</div></article>";
+  const o = (id, status) => ({ id, status });
+  const scenarios = [
+    [table(), [o("EX-12", "With Editor"), o("EX-123", "Under Review")]],
+    [
+      "<table><tr><td>Manuscript #</td><td>XX-22</td></tr><tr><td>Current Stage</td><td>Major Revision</td></tr></table>",
+      [o("XX-22", "Major Revision")],
+    ],
+    [
+      '<div role="grid"><div role="row"><div role="columnheader">Status</div><div role="columnheader">Manuscript ID</div></div><div role="row"><div role="gridcell">Awaiting AE Assignment</div><div role="gridcell">A-1.R1</div></div></div>',
+      [o("A-1.R1", "Awaiting AE Assignment")],
+    ],
+    [
+      "<table><tr><th>稿号</th><th>稿件状态</th></tr><tr><td>AB-1</td><td>小修</td></tr><tr hidden><td>AB-11</td><td>大修</td></tr></table>",
+      [o("AB-1", "小修")],
+    ],
+    [
+      "<dl><dt>Submission ID</dt><dd>EX-24</dd><dt>Article status</dt><dd>Under Review</dd></dl>",
+      [o("EX-24", "Under Review")],
+    ],
+    [
+      '<div class="card"><span data-testid="submission-id">EX-15</span><b class="submission-status">Technical Check</b></div>',
+      [o("EX-15", "Technical Check")],
+    ],
+    [
+      '<div data-manuscript-id="EX-19"><span class="status">Decision in Process</span></div>',
+      [o("EX-19", "Decision in Process")],
+    ],
+    [
+      '<table><tr><td data-label="Manuscript No.">EX-20</td><td data-label="Current Status">Revision Requested</td></tr></table>',
+      [o("EX-20", "Revision Requested")],
+    ],
+    [card, [o("ZZ-01", "With Editor")]],
+    [
+      '<section class="card"><p>稿件编号：SS-25</p><p>投稿状态：外审中</p></section>',
+      [o("SS-25", "外审中")],
+    ],
+    [
+      "<article><b>Submission ID</b><span>RF-7</span><b>Current Status</b><span>Under Review</span></article>",
+      [o("RF-7", "Under Review")],
+    ],
+    [
+      '<article><span class="submission-id">ZZ-11</span><span class="submission-id">ZZ-12</span><b class="status">Accepted</b></article>',
+      [],
+    ],
+    [
+      "<table><tr><td>稿件编号</td><td>EX-13</td></tr><tr><td>稿件编号</td><td>EX-15</td></tr><tr><td>状态</td><td>已录用</td></tr></table>",
+      [],
+    ],
+    ['<div>EX-25 Accepted</div><input value="Rejected">', []],
+    [card + '<input type="password">', [], "login"],
+    [card + '<div id="captcha">Check</div>', [], "login"],
+  ];
+  for (const [html, rows, problem] of scenarios) {
+    await portal.setContent(html);
+    const parsed = await portal.evaluate(readPage);
+    assert.deepEqual(
+      parsed,
+      { rows, problem: problem || (!rows.length ? "layout" : "") },
+      html,
+    );
+  }
+  await portal.setContent(
+    "<table><tr><th>Tracking code</th><th>Workflow phase</th></tr><tr><td>EX-50</td><td>With Editor</td></tr></table>",
+  );
+  assert.deepEqual((await portal.evaluate(readPage)).rows, []);
+  assert.deepEqual(
+    (await portal.evaluate(readPage, ["Tracking code", "Workflow phase"])).rows,
+    [o("EX-50", "With Editor")],
+  );
+  assert.deepEqual(
+    (await portal.evaluate(readPage, ["Tracking code", "Not this column"]))
+      .rows,
+    [],
+  );
+  await portal.close();
+  console.log("DOM cases passed", scenarios.length);
+}
+async function dashboardTest() {
+  const { c, p, w } = await launch(resolve(process.env.TEST_SRC || "src"));
+  try {
+    await layoutTests(c);
+    assert.equal(
+      (await w.evaluate(() => chrome.permissions.getAll())).origins.length,
+      0,
+    );
+    await p.click("#demo");
+    await p.getByText("Minor revision", { exact: true }).waitFor();
+    assert.equal(await p.locator("article").count(), 4);
+    if (process.env.DOCS) await p.screenshot({ path: "docs/en.png" });
+    await p.click("#lang");
+    await p.getByText("我的投稿").waitFor();
+    if (process.env.DOCS) await p.screenshot({ path: "docs/zh.png" });
+    await p.click("#mask");
+    const masked = await p.innerText("body");
+    assert.doesNotMatch(
+      masked,
+      /EX-101|Field experiment|Journal of Example Research/,
+    );
+    await p.click("#mask");
+    await p.click("#add");
+    assert.deepEqual(await state(p), []);
+    await p.click("#add");
+    for (const [field, v] of Object.entries({
+      id: "EX-121",
+      journal: "Example Journal",
+      status: "Required Reviews Completed",
+      submitted: dateKey(),
+      url: url + "?token=test",
+    }))
+      await p.fill("#" + field, v);
+    await p.click("#save");
+    assert.match(await p.innerText("#warn"), /网址/);
+    await p.fill("#url", "");
+    await p.click("#save");
+    await p.getByText("审稿意见已齐", { exact: true }).waitFor();
+    assert.equal((await state(p)).length, 1);
+    await p.click(".expand");
+    p.once("dialog", (d) => d.accept());
+    await p.click(".danger");
+    await until(p, (s) => !s.length);
+    assert.equal(visits, 0);
+    console.log(
+      "Original distribution passed without host grants. Language, masking, validation, manual record, deletion.",
+    );
+  } finally {
+    await c.close();
+  }
+}
+await dashboardTest();
+
+// Simulate a grant on a single reserved hostname in an isolated temporary copy.
+// Expose only the toolbar callback for testing and capture notifications locally.
+async function networkTest(src) {
+  const mf = join(src, "manifest.json");
+  const manifest = JSON.parse(await readFile(mf, "utf8"));
+  manifest.host_permissions = ["https://journal.example.invalid/*"];
+  await writeFile(mf, JSON.stringify(manifest));
+  const js = join(src, "service.js");
+  const code = await readFile(js, "utf8");
+  const patched = code
+    .replace("api.action.onClicked.addListener(", "globalThis.testClick = (")
+    .replace("api.notifications.create(", "globalThis.captureNotice(");
+  await writeFile(
+    js,
+    "globalThis.notices=[];globalThis.captureNotice=async(kind,opts)=>globalThis.notices.push({kind,opts});\n" +
+      patched,
+  );
+  const { c, p, w, view } = await launch(src);
+  async function capture() {
+    const portal = await c.newPage();
+    await portal.goto(url);
+    const opening = c.waitForEvent("page");
+    await w.evaluate(async (u) => {
+      const tab = (await chrome.tabs.query({})).find((t) => t.url === u);
+      await globalThis.testClick(tab);
+    }, url);
+    const page = await opening;
+    await page.waitForURL(view + "*");
+    await page.waitForSelector("#capture .between button");
+    assert.equal(await page.locator("#capture .between").count(), 3);
+    assert.doesNotMatch(
+      await page.innerText("#capture"),
+      /Do not import|Not stored/,
+    );
+    await portal.close();
+    return page;
+  }
+  async function runAlarm() {
+    await w.evaluate(async () => {
+      const { paperwatch } = await chrome.storage.local.get("paperwatch");
+      paperwatch.papers.forEach((p) => (p.next = Date.now() - 100));
+      await chrome.storage.local.set({ paperwatch });
+      await chrome.alarms.create("tracker", {
+        when: Date.now() + 150,
+        periodInMinutes: 15,
+      });
+    });
+  }
+  const notes = () => w.evaluate(() => globalThis.notices);
+  try {
+    for (const id of ["EX-12", "EX-123"]) {
+      const page = await capture();
+      await page
+        .locator("#capture .between")
+        .filter({ hasText: id + " ·" })
+        .getByRole("button")
+        .click();
+      assert.equal(await page.inputValue("#url"), url);
+      assert.equal(await page.inputValue("#id"), id);
+      assert.equal(await page.inputValue("#title"), "");
+      await page.fill("#journal", "Fictional Bulletin");
+      await page.fill("#submitted", dateKey());
+      if (id === "EX-12") await page.fill("#due", dateKey());
+      await page.check("#auto");
+      await page.click("#save");
+      await page.locator("#editor").waitFor({ state: "hidden" });
+      await page.close();
+    }
+    await p.bringToFront();
+    const s = await state(p);
+    assert.ok(
+      s.length === 2 && s.every((p) => p.auto && p.history[0].by === "page"),
+    );
+    assert.equal(JSON.stringify(s).includes("Do not import"), false);
+    assert.deepEqual(
+      await w.evaluate(() => chrome.storage.session.get(null)),
+      {},
+    );
+    const baseline = visits;
+    pageHTML = table("With Editor", "Minor Revision");
+    await runAlarm();
+    const changed = await until(p, (s) => s.every((p) => p.attempt));
+
+    assert.equal(visits, baseline + 1);
+    const first = changed.find((t) => t.id === "EX-12"),
+      second = changed.find((t) => t.id === "EX-123");
+    assert.equal(first.history.length, 1);
+    assert.ok(first.deadlineAlert);
+    assert.equal(second.history.length, 2);
+    assert.equal(second.history[1].text, "Minor Revision");
+    assert.ok(second.unread);
+    await wait(220);
+    assert.deepEqual(
+      (await notes()).map((n) => n.kind),
+      ["due", "changed"],
+    );
+    assert.equal(await w.evaluate(() => chrome.action.getBadgeText({})), "2");
+    console.log(
+      "Scheduled grouped query, imported fields, ID isolation, due, badge and status alerts passed",
+    );
+    // Use a real dashboard button and a second page visit for an unchanged status.
+    const row = p.locator("article").filter({ hasText: "EX-123" });
+    await row.getByText("Check now", { exact: true }).click();
+    const same = await until(
+      p,
+      (s) => s.find((x) => x.id === "EX-123").attempt > second.attempt,
+    );
+    assert.equal(same.find((x) => x.id === "EX-123").history.length, 2);
+    assert.equal((await notes()).length, 2);
+    // One saved header mapping on the same URL must not affect the other record.
+    await row.getByText("Edit / update", { exact: true }).click();
+    await p.locator("#headers summary").click();
+    await p.fill("#idHeader", "Tracking code");
+    await p.fill("#statusHeader", "Workflow phase");
+    await p.click("#save");
+    await p.locator("#editor").waitFor({ state: "hidden" });
+    assert.deepEqual((await state(p)).find((t) => t.id === "EX-123").columns, [
+      "Tracking code",
+      "Workflow phase",
+    ]);
+    pageHTML =
+      table("Accepted", "Rejected") +
+      table("Rejected", "Unfamiliar wording")
+        .replace("Manuscript Number", "Tracking code")
+        .replace("Current Status", "Workflow phase");
+    await runAlarm();
+    const unknown = await until(p, (s) => s.every((x) => !x.auto));
+    assert.equal(
+      unknown.find((x) => x.id === "EX-12").history.at(-1).text,
+      "Accepted",
+    );
+    const paused = unknown.find((x) => x.id === "EX-123");
+    assert.equal(paused.problem, "unknown");
+    assert.equal(paused.history.at(-1).text, "Minor Revision");
+    pageHTML = '<input type="password">' + table("Rejected", "Rejected");
+    await p.click("#lang");
+    await p.getByText("我的投稿").waitFor();
+    await row.getByText("立即查询", { exact: true }).click();
+    const login = await until(p, (s) => s.some((x) => x.problem === "login"));
+    assert.equal(login.find((x) => x.id === "EX-123").history.length, 2);
+    await wait(220);
+    const notifications = await notes();
+    assert.equal(notifications.at(-1).kind, "paused");
+    assert.match(notifications.at(-1).opts.message, /暂停/);
+    assert.doesNotMatch(
+      JSON.stringify(notifications),
+      /EX-12|Fictional|journal.example.invalid|Minor Revision/,
+    );
+    assert.equal(c.pages().filter((page) => page.url() === url).length, 0);
+    console.log(
+      "Manual online check, no duplicate notice, terminal state, unknown status, login pause, generic alerts and tab cleanup passed",
+    );
+  } finally {
+    await c.close();
+  }
+}
+const tmp = await mkdtemp(join(tmpdir(), "paperwatch-"));
+try {
+  const key = join(tmp, "ephemeral.key"),
+    cert = join(tmp, "ephemeral.crt");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=journal.example.invalid",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+    ],
+    { stdio: "ignore" },
+  );
+  const publicKey = new X509Certificate(await readFile(cert)).publicKey;
+  testCert = createHash("sha256")
+    .update(publicKey.export({ type: "spki", format: "der" }))
+    .digest("base64");
+  const server = createServer(
+    { key: await readFile(key), cert: await readFile(cert) },
+    (req, res) => {
+      if (
+        req.url !== "/author" ||
+        req.headers.host !== "journal.example.invalid"
+      ) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      visits++;
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(pageHTML);
+    },
+  );
+  const src = join(tmp, "src");
+  await cp(resolve(process.env.TEST_SRC || "src"), src, { recursive: true });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  port = server.address().port;
+  try {
+    await networkTest(src);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+} finally {
+  await rm(tmp, { recursive: true, force: true });
+}
+assert.deepEqual(errors, []);
+assert.deepEqual(otherRequests, []);
+console.log("Fictitious portal visits served over loopback HTTPS", visits);

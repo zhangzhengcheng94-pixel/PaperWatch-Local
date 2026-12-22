@@ -1,0 +1,7 @@
+{
+  "app": { "message": "PaperWatch Local · 投稿追踪" },
+  "desc": {
+    "message": "跨期刊追踪稿件状态和返修期限。经授权后定时检查指定的 HTTPS 投稿页，在本机提醒。"
+  },
+  "open": { "message": "投稿追踪 · 读取本页并打开看板" }
+}
