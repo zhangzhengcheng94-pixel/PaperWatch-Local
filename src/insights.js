@@ -141,7 +141,10 @@ export function summary(papers) {
 }
 function code(p) {
   // Only a generated UUID can enter the iCalendar document.
-  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(p.key))
+  if (
+    typeof p?.key !== "string" ||
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(p.key)
+  )
     return null;
   return p.key.toLowerCase();
 }
@@ -152,7 +155,8 @@ export function eligible(papers, today = dateKey()) {
     .filter(
       (p) =>
         code(p) &&
-        p.history.length &&
+        Array.isArray(p.history) &&
+        p.history.at(-1)?.text &&
         validDate(p.due) &&
         p.due >= today &&
         !finished(stage(p.history.at(-1).text, contextURL(p))),
@@ -192,16 +196,18 @@ export function calendar(papers, en = true, now = new Date()) {
     .replace(/\.\d+Z$/, "Z");
   const seen = new Set();
   for (const p of events) {
-    if (seen.has(p.key)) continue;
-    seen.add(p.key);
+    if (seen.has(code(p))) continue;
+    seen.add(code(p));
     const title = (en ? "Revision due" : "返修截止") + " · " + reference(p);
     const dt = p.due.replaceAll("-", "");
     // One all-day event in local calendar time. DTEND is exclusive.
-    const end = new Date(Date.parse(p.due + "T00:00:00Z") + 86400000)
-      .toISOString()
-      .slice(0, 10)
-      .replaceAll("-", "");
-    if (end.length !== 8) throw new RangeError("date");
+    const end =
+      p.due === "9999-12-31"
+        ? null
+        : new Date(Date.parse(p.due + "T00:00:00Z") + 86400000)
+            .toISOString()
+            .slice(0, 10)
+            .replaceAll("-", "");
     lines.push(
       "BEGIN:VEVENT",
       "UID:" + code(p) + "@paperwatch.invalid",
@@ -209,13 +215,14 @@ export function calendar(papers, en = true, now = new Date()) {
       "SEQUENCE:" +
         (Number.isInteger(p.version) && p.version >= 0 ? p.version : 0),
       "DTSTART;VALUE=DATE:" + dt,
-      "DTEND;VALUE=DATE:" + end,
+      end ? "DTEND;VALUE=DATE:" + end : "DURATION:P1D",
       "CLASS:PRIVATE",
       "TRANSP:TRANSPARENT",
       "SUMMARY:" + title,
     );
+    const remaining = days(p.due, dateKey(now));
     for (const n of [7, 3, 1, 0]) {
-      if (days(p.due, dateKey(now)) < n) continue;
+      if (remaining < n || (remaining === n && now.getHours() >= 9)) continue;
       // For an all-day event this is 09:00 local time, n days before the due day.
       lines.push(
         "BEGIN:VALARM",

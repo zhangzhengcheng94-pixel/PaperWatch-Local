@@ -6,13 +6,13 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-// Provide the immutable v1.1.0 release ZIP as the first argument. Test only fresh profiles.
+// Provide the immutable v1.2.0 release ZIP as the first argument. Test only fresh profiles.
 if (!process.argv[2])
   throw new Error("Pass the previous release ZIP as the first argument");
 const previous = resolve(process.argv[2]);
 assert.equal(
   createHash("sha256").update(readFileSync(previous)).digest("hex"),
-  "586f4b4a52c16b6fa9e94c56979e8398b1cb2bcce4d9332b02a6c7f8148b650b",
+  "bb46ec5e063274396c747a7b04373c2c64a8ab2615edb0272ec9032ece1e6e49",
 );
 const root = await mkdtemp(join(tmpdir(), "pw-upgrade-")),
   src = join(root, "src"),
@@ -21,10 +21,10 @@ const reqs = [];
 let previousID, snapshot;
 try {
   await mkdir(src);
-  for (const version of ["1.1.0", "1.2.0"]) {
+  for (const version of ["1.2.0", "1.2.1"]) {
     execFileSync("unzip", [
       "-oq",
-      version === "1.1.0"
+      version === "1.2.0"
         ? previous
         : resolve("dist/PaperWatch-Local-" + version + ".zip"),
       "-d",
@@ -60,7 +60,7 @@ try {
           async () =>
             (await chrome.storage.local.get("paperwatch")).paperwatch.papers,
         );
-      if (version === "1.1.0") {
+      if (version === "1.2.0") {
         previousID = id;
         await p.click("#add");
         for (const [field, val] of Object.entries({
@@ -88,7 +88,7 @@ try {
         assert.equal(await p.locator("#stats").isVisible(), true);
         assert.equal(await p.locator("#export").isVisible(), true);
         console.log(
-          "PASS 1.1.0 → 1.2.0. Same extension ID, exact stored record, deadline and history, new statistics and calendar.",
+          "PASS 1.2.0 → 1.2.1. Same extension ID, exact stored record, deadline and history, new statistics and calendar.",
         );
       }
     } finally {

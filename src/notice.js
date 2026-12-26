@@ -11,10 +11,12 @@ const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
 export function noticeDate(value) {
   const s = normalize(value).toLowerCase();
   let y, m, d;
-  const iso = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/.exec(s);
+  const iso = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(s);
+  const chinese = /^(\d{4})年(\d{1,2})月(\d{1,2})日?$/.exec(s);
   const english = /^(\d{1,2})[- ]([a-z]{3,9})[- ,]+(\d{4})$/.exec(s);
   const monthFirst = /^([a-z]{3,9}) (\d{1,2}),? (\d{4})$/.exec(s);
-  if (iso) [, y, m, d] = iso;
+  if (iso) [, y, , m, d] = iso;
+  else if (chinese) [, y, m, d] = chinese;
   else if (english || monthFirst) {
     const month = english ? english[2] : monthFirst[1];
     if (

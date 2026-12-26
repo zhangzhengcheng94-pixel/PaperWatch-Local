@@ -148,7 +148,7 @@ export function stage(s, url = "") {
   )
     return "other";
   if (
-    /^(?:revision being processed|revised version submitted|revision under consideration|修订稿已提交|已提交修回稿)$/i.test(
+    /^(?:revision being processed|revised manuscript (?:was |has been )?submitted|修訂稿已提交|已提交修訂稿|revised version submitted|revision under consideration|修订稿已提交|已提交修回稿)$/i.test(
       s,
     )
   )
@@ -204,7 +204,7 @@ export function stage(s, url = "") {
   )
     return "other";
   if (
-    /\b(?:not|if|unless|no longer|declined to|pending acceptance|incomplete|cancelled|canceled|cancel|no reviews?)\b|未接收|尚未|未录用|未完成|未通过|未提交|未送审|未分配|未邀请|未修回|非小修|非大修|取消|不予接收|已撤回|[→⟶]|->/i.test(
+    /\b(?:not|if|unless|no|never|isn[’']t|wasn[’']t|no longer|declined to|pending acceptance|incomplete|cancelled|canceled|cancel|no reviews?)\b|无需|無需|毋须|不需|不用|未要求|未接收|尚未|未录用|未完成|未通过|未提交|未送审|未分配|未邀请|未修回|非小修|非大修|取消|不予接收|已撤回|[→⟶]|->/i.test(
       s,
     )
   )
@@ -225,7 +225,7 @@ export const days = (a, b) =>
     (Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 86400000,
   );
 export function validDate(s) {
-  if (!/^\d{4}-\d\d-\d\d$/.test(s)) return false;
+  if (typeof s !== "string" || !/^\d{4}-\d\d-\d\d$/.test(s)) return false;
   const d = new Date(s + "T12:00:00");
   return Number.isFinite(+d) && dateKey(d) === s;
 }
@@ -370,7 +370,13 @@ export function newRound(p, id, now) {
   return true;
 }
 export function dueNotice(p, today = dateKey()) {
-  if (!p.due || finished(stage(p.history.at(-1).text, contextURL(p))))
+  if (
+    !validDate(p?.due) ||
+    !validDate(today) ||
+    !Array.isArray(p.history) ||
+    !p.history.at(-1)?.text ||
+    finished(stage(p.history.at(-1).text, contextURL(p)))
+  )
     return "";
   const delta = days(p.due, today);
   if (delta > 7) return "";

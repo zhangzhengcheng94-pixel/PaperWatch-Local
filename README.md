@@ -4,7 +4,12 @@
 
 **跨期刊投稿状态提醒**　为硕博士、教师和研究人员设计。按站点授权查询，在本机按期刊统计审稿耗时、返修轮次和个人接收率，支持导出日历。支持中文、English、macOS 和 Windows 上的桌面 Chromium 扩展环境。
 
-[Download ZIP · 下载扩展](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.0/PaperWatch-Local-1.2.0.zip) · [中文说明](#中文说明) · [Portal coverage · 站点验证范围](docs/compatibility.md) · [Tests · 测试](#testing) · [MIT](LICENSE)
+[Download ZIP · 下载扩展](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.1/PaperWatch-Local-1.2.1.zip) · [中文说明](#中文说明) · [Portal coverage · 站点验证范围](docs/compatibility.md) · [Tests · 测试](#testing) · [MIT](LICENSE)
+
+**1.2.1** · Negative status phrases now go to “Verify status”. The importer rejects mixed date separators. Calendar export skips elapsed alarms and merges case variants of the same event ID.
+
+**1.2.1** · “无需大修”等否定描述进入“待核对”。导入时拦截混用分隔符的日期。日历导出跳过已过时的提醒，同一事件编号的大小写变体只导出一次。
+
 
 ![Fictitious author dashboard in English](docs/en.png)
 
@@ -115,6 +120,6 @@ Tests use invented examples only. The unpacked extension is first loaded without
 
 ### Optional upgrade test · 可选升级测试
 
-After packaging, run `node test/upgrade.mjs /path/to/PaperWatch-Local-1.1.0.zip` with the [original 1.1.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.1.0/PaperWatch-Local-1.1.0.zip) and the `unzip` utility. This macOS test checks the old ZIP digest, creates a temporary browser profile, saves an invented record in 1.1.0, updates that folder and checks for the identical ID, history and deadline in 1.2.0.
+After packaging, run `node test/upgrade.mjs /path/to/PaperWatch-Local-1.2.0.zip` with the [original 1.2.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.0/PaperWatch-Local-1.2.0.zip) and the `unzip` utility. This macOS test checks the old ZIP digest, creates a temporary browser profile, saves an invented record in 1.2.0, updates that folder and checks for the identical ID, history and deadline in 1.2.1.
 
 构建后，可在 Mac 上用上述命令及旧版官方 ZIP 运行升级测试。脚本校验旧包散列值，在临时配置中创建虚构稿件，原位置更新并核对扩展 ID、历史和截止日，不使用日常浏览器配置。
