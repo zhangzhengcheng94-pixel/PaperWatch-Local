@@ -3,7 +3,7 @@
   "name": "__MSG_app__",
   "description": "__MSG_desc__",
   "default_locale": "en",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
@@ -12,8 +12,8 @@
     "scripting",
     "activeTab"
   ],
-  "optional_host_permissions": ["https://*/*"],
-  "background": { "service_worker": "background.js", "type": "module" },
+  "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*"],
+  "background": { "service_worker": "alerts-worker.js", "type": "module" },
   "action": { "default_title": "__MSG_open__" },
   "icons": {
     "16": "icons/16.png",
@@ -22,6 +22,6 @@
     "128": "icons/128.png"
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; connect-src https://sctapi.ftqq.com https://www.pushplus.plus https://api.day.app https://ntfy.sh https://api.pushover.net; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:17683; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
   }
 }

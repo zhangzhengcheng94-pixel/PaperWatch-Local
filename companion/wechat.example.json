@@ -1,0 +1,11 @@
+{
+  "enabled": false,
+  "appId": "",
+  "appSecret": "",
+  "openId": "",
+  "templateId": "",
+  "fields": {
+    "thing1": "event",
+    "time2": "time"
+  }
+}

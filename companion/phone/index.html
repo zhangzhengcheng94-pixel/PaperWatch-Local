@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <title>PaperWatch · 手机提醒</title>
+    <link rel="icon" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link rel="stylesheet" href="/phone.css" />
+    <script type="module" src="/phone.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/icon.png" width="36" height="36" alt="" /><strong
+          >PaperWatch</strong
+        ><span>Local</span><button id="language" type="button"></button>
+      </header>
+      <div class="heading">
+        <h1 id="heading"></h1>
+        <span id="state" role="status"></span>
+      </div>
+      <section id="pairing" hidden>
+        <h2 id="pairTitle"></h2>
+        <p id="instructions"></p>
+        <form id="pairForm">
+          <label for="code" id="label"></label
+          ><input
+            id="code"
+            type="text"
+            inputmode="numeric"
+            maxlength="10"
+            required
+            pattern="[0-9]{10}"
+            autocomplete="off"
+            placeholder="0000000000"
+          />
+          <button class="primary" id="pair" type="submit"></button>
+        </form>
+        <p id="error" role="alert"></p>
+      </section>
+      <div id="feed" hidden>
+        <div class="tools">
+          <small id="sync"></small><button id="refresh" type="button"></button>
+        </div>
+        <div id="history" aria-live="polite"></div>
+        <p id="about"></p>
+        <button id="unpair" type="button"></button>
+      </div>
+      <footer id="privacy"></footer>
+    </main>
+  </body>
+</html>

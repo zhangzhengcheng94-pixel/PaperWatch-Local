@@ -1,6 +1,8 @@
+import { textFor } from "./channels.js";
 import { inspect } from "./login.js";
 import {
   configure,
+  read as readLinks,
   notify,
   attemptLogin,
   confirmLogin,
@@ -63,38 +65,23 @@ async function badge(s) {
   await api.action.setBadgeText({ text: count ? String(count) : "" });
   await api.action.setBadgeBackgroundColor({ color: "#ad4237" });
 }
-async function alertUser(kind) {
-  const { lang } = await state();
-  const delivery =
-    kind === "test" ? Promise.resolve() : notify(kind, lang).catch(() => {});
-  const msg = {
-    changed: [
-      "投稿状态或审稿进度有变化，打开看板查看。",
-      "Submission or review activity changed. Open your dashboard.",
-    ],
-    due: [
-      "返修期限将至或已过期，请核对。",
-      "Check a revision deadline on your dashboard.",
-    ],
-    paused: [
-      "有查询已暂停，请核对登录状态和投稿页面。",
-      "A check paused. Review sign-in and the tracking page.",
-    ],
-    test: ["本机通知测试成功。", "Local notification test succeeded."],
-  };
+async function postLocal(events, lang) {
   try {
-    await api.notifications.create(kind, {
+    await api.notifications.create(events.length === 1 ? events[0] : "digest", {
       type: "basic",
       iconUrl: api.runtime.getURL("icons/128.png"),
       title: "PaperWatch Local",
-      message: msg[kind][lang === "zh" ? 0 : 1],
+      message: textFor(events, lang),
     });
     return true;
   } catch {
     return false;
-  } finally {
-    await delivery;
   }
+}
+async function alertUser(kind) {
+  const { lang } = await state();
+  if (kind === "test") return postLocal(["test"], lang);
+  return notify(kind, lang, postLocal);
 }
 async function initialize() {
   await api.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
@@ -104,6 +91,7 @@ async function initialize() {
       periodInMinutes: 15,
     });
   await badge(await state());
+  await readLinks();
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function readTab(tabId, columns = [], url = "") {
@@ -512,7 +500,7 @@ async function tick() {
       ),
     ];
   });
-  await notify(null, (await state()).lang).catch(() => {});
+  await notify(null, (await state()).lang, postLocal).catch(() => {});
   if (deadline) await alertUser("due");
   // Limit simultaneous background visits and coalesce papers on the same page.
   await Promise.allSettled([observe(), batch(due.slice(0, 6))]);
@@ -698,7 +686,7 @@ async function save(input) {
   return result;
 }
 async function route(m) {
-  if (m.op === "connections") return configure(m, await state());
+  if (m.op === "connections") return configure(m, await state(), postLocal);
   if (m.op === "intake")
     return mutate((s) => {
       const additions = newPapers(s.papers, m.records);

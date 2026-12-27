@@ -4,11 +4,11 @@
 
 **跨期刊投稿状态提醒**　为硕博士、教师和研究人员设计。按站点授权查询，在本机按期刊统计审稿耗时、返修轮次和个人接收率，支持导出日历。支持中文、English、macOS 和 Windows 上的桌面 Chromium 扩展环境。
 
-[Download ZIP · 下载扩展](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.4.0/PaperWatch-Local-1.4.0.zip) · [中文说明](#中文说明) · [Portal coverage · 站点验证范围](docs/compatibility.md) · [Tests · 测试](#testing) · [MIT](LICENSE)
+[Download ZIP · 下载扩展 1.5.0](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.5.0/PaperWatch-Local-1.5.0.zip) · [选装手机与微信配套程序 · Companion](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.5.0/PaperWatch-Companion-1.5.0.zip) · [中文说明](#中文说明) · [Portal coverage · 站点验证范围](docs/compatibility.md) · [Tests · 测试](#testing) · [MIT](LICENSE)
 
-**1.4.0** · Opt-in sign-in for eligible forms and five mobile alert providers. Search 63 visible-field profiles. [Set up connections](docs/connections.md) · [Dark theme](docs/dark.png)
+**1.5.0** · Local alert history, per-device quiet hours, direct mobile pairing on a private network and optional Tencent templates through your own WeChat service account. [Setup and limits](docs/connections.md) · [Dark theme](docs/dark.png)
 
-**1.4.0** · 新增可选自动登录，两种微信通道和三种手机应用通道。可按域名搜索 63 组可见字段规则。[登录与推送设置](docs/connections.md) · [深色预览](docs/dark.png)
+**1.5.0** · 电脑提醒开箱即用。手机在可信私网直连电脑，微信只支持自有服务号直连腾讯。两个选项均默认关闭，五个第三方提醒通道已移除。[配对与登录设置](docs/connections.md) · [深色预览](docs/dark.png)
 
 **升级请覆盖原目录后重新加载，勿卸载。** Keep the original extension directory. Replace its files and reload the existing extension. Screenshots use fictional records.
 
@@ -23,7 +23,7 @@
 5. If automatic detection misses a table, add the record manually and enter both exact **Custom table headers**. For a fictional table headed “Tracking code” and “Workflow phase”, enter those two labels. Mappings apply per record. If the link expires, leave the URL blank. Use the toolbar when viewing the page or update the record by hand.
 6. Enter the revision deadline from the decision letter, checking the journal's time zone. The extension uses local calendar dates. It reminds once per observed window at 7, 3, 1, 0 days and overdue. Recheck the date for each round. Status changes between stages generally clear the old due date. Deadline alerts also work without site access.
 
-## Using the 1.4 dashboard
+## Using the 1.5 dashboard
 
 - **Triage.** Select a count to see overdue and next-seven-day deadlines, revision requests without a date, problems and unknown statuses, or long waits. These groups can overlap. Guide lets you choose 14, 30 (default), 60 or 90 days since a status or review count changed. An unchanged check does not restart the clock. No email is sent.
 - **Review progress.** The reader can capture explicit numbers for invitations sent, reviewers who agreed and reports completed. You can also enter all three under Edit. Keep lower bounds like `2+`. A change from one complete reading to another during the same status can trigger an alert. This leaves the stage start unchanged. Under a new status, counts start afresh. Reports do not establish acceptance. See [the test matrix](docs/compatibility.md) for the limits of individual fields.
@@ -32,8 +32,8 @@
 - **Find and archive.** Group by journal, sort by activity, or search for the old ID of a revised paper. Archive a closed paper from its timeline. It still counts in Statistics and backups. In Archived, open the timeline to bring it back.
 - **Data tools.** Save a password-protected `.pwl` file of your records, including aliases and histories, up to 10 MiB. Use a long, unique passphrase of at least 12 characters and store it separately. There is no recovery service. Restore previews matches, skips matching keys or the same journal and current or previous ID, and only adds new records. Check calendar dates, re-enter dashboard URLs and authorize sites again. A separate Markdown report exports the filtered view in plain text. It uses codes by default. Dates and outcomes can still be sensitive. The optional identified copy includes journals, IDs, aliases and original wording.
 - **Author portals** includes 49 official home or help links. Search 63 profiles by name, domain or keyword. Profile tests use fictional layouts. A working entry page does not establish support for its private dashboard.
-- **Sign-in & alerts** is off by default. Bind one eligible sign-in form to one existing list per HTTPS origin. Sign in manually for challenges and SSO. Never enter a password in a paper field.
-- **WeChat and mobile** alerts use ServerChan Turbo, PushPlus, Bark, ntfy or Pushover. Choose events and quiet hours per provider. Test from the dialog and confirm receipt on your device. [Setup and limitations](docs/connections.md)
+- **Automatic sign-in** is optional. Bind an eligible account separately for each saved list. A failed attempt locks automatic sign-in across the same site. Complete challenges and SSO manually. Never enter a password in a paper field.
+- **Alert center** keeps the last 50 generic events locally. Set quiet hours and events for each destination or just use desktop notifications. The optional companion needs Node.js 22+ on the computer. Open the mobile page on your trusted private network to see alerts in the foreground. No lock-screen push. WeChat requires your own eligible service account. [Pairing and privacy](docs/connections.md)
 
 ## Checks, statistics and calendar
 
@@ -86,7 +86,7 @@ The dashboard retains original status wording alongside 16 bilingual categories.
 7. 返修期限请按决定信及期刊时区换算为本机日期后填写。进入剩余 7、3、1 天、当天和逾期区间时各提醒一次，未联网也可提醒。状态跨阶段变化时旧期限通常会清空，请每轮复核。时间线表示首次观察到变化的时间。点「状态时间线」可移除稿件。
 8. 已验证通用页面结构和本机查询流程。不同期刊的页面结构、权限和自动访问条款不同，**未逐家使用真实投稿账号验证**。上表给出了不同投稿系统的作者入口参考。
 
-### 1.4 版使用方法
+### 1.5 版使用方法
 
 - **先看待办。** 点击看板数字，分别查看七天内截止及逾期、缺少返修期限、查询异常或状态不明、久未变化的记录。同一篇可能出现在多组。默认 30 天没有状态或审稿计数变化时提示核对，可在「使用说明」改为 14、60 或 90 天。重复查到相同状态不会重新计天，也不会代发催稿信。
 - **查看审稿进度。** 网页明确列出邀请数、同意数和已交报告数时，程序尝试一起读取，也可在编辑页手动填三项。保留 `2+` 等下限。状态没变而计数改变时可以提醒，原审稿时长继续累计。新状态从头记录计数。报告数不能证明文章录用。
@@ -96,9 +96,10 @@ The dashboard retains original status wording alongside 16 bilingual categories.
 - **数据管理。** 所有稿件都可备份到加密的 `.pwl` 文件，包含别名、日期及历史，上限 10 MiB。使用至少 12 个字符的独立长口令，单独保管，遗失无法找回。恢复前预览，遇到相同记录标识或同一期刊的新旧稿号重叠时跳过。恢复只新增，不覆盖。核对日期后，重新填写查询网址、授权并启用计划。按筛选结果导出的 Markdown 报告是明文，默认使用代号，日期和结果仍可能敏感。勾选详细版才含期刊、稿号、别名和状态原文。
 - **出版商入口** 可以按名称、域名和关键词搜索。目录含 63 组可见字段规则，提供 49 个官网或帮助页入口。模拟验证范围和公开入口状态见[兼容性表](docs/compatibility.md)。
 - **自动登录** 默认关闭。先保存作者列表，再在同一网站的登录页点扩展图标。核对域名后按需绑定。每个列表单独绑定，登录失败后同站自动登录锁定。验证码、单点登录和二次验证须在网站自行完成。
-- **微信与手机推送** 在「登录与推送」内设置。可同时开启 Server酱 Turbo、PushPlus、Bark、ntfy 和 Pushover，逐通道选择状态变化、返修期限或检查暂停。免打扰结束后合并同类提示。详见[连接设置](docs/connections.md)。
+- **提醒中心** 在「提醒与登录」里。开箱即可用电脑通知，最近 50 条通用提醒保存在当前浏览器。可分别选择状态变化、返修期限和检查暂停，按需设置免打扰。
+- **手机直连** 选装 PaperWatch 配套程序，电脑需 Node.js 22 或更新版本。手机浏览器打开配对页面后，前台约每 4 秒更新，锁屏无系统推送。默认局域网 HTTP 未加密，仅在可信个人私网使用。**微信** 需自己的服务号及模板消息权限，无账号也能单独使用电脑与手机直连。[安装与配对说明](docs/connections.md)
 
-![微信推送和免打扰设置](docs/push-zh.png)
+![本机提醒中心与虚构返修提醒](docs/center-zh.png)
 
 ### 查询、统计与日历
 
@@ -122,9 +123,9 @@ The dashboard retains original status wording alongside 16 bilingual categories.
 - For portable backups, the extension uses Web Crypto with AES-256-GCM, a new salt and IV per file and PBKDF2-HMAC-SHA-256 with 600,000 iterations. The application does not store your backup passphrase. Records on this device remain in browser storage. No query URL, tab binding or grant is included in a backup. Keep secrets out of free-text fields. Each status retains the last 30 count observations.
 - 稿件记录仍保存在当前浏览器中，导出的备份文件单独加密。程序不保存备份口令，不将查询网址、标签页绑定或站点授权写入备份。每条状态最多保留最近 30 次计数记录。请勿在别名等文本字段中填入私密链接或口令。
 
-- No telemetry, developer backend, synced extension storage or external scripts. Statistics are calculated locally. A calendar file is created only on request. The extension uses the current browser session on sites you authorize. It does not request cookie access. Optional sign-in credentials and push routing keys are encrypted in local IndexedDB. Keys are not included in reports, exports or backups. Anyone who controls the browser profile may still use the connections. Push providers receive routing information and generic alerts only. Publisher sites still receive ordinary page requests and can redirect or load their own resources. Browser history may record visits. Never use an action, invitation, payment or secret link. The URL filter cannot detect every unsafe link.
+- No telemetry, developer backend, synced extension storage or external scripts. Statistics are calculated locally. A calendar file is created only on request. The extension uses the current browser session on sites you authorize. It does not request cookie access. Optional sign-in credentials and companion pairing keys are encrypted in local IndexedDB. Keys are not included in reports, exports or backups. Anyone who controls the browser profile may still use the connections. The optional companion receives generic events and protocol metadata. It stores a local pairing key and optional WeChat configuration as private plaintext files. Only configured WeChat delivery sends routing and generic template data to Tencent. Publisher sites still receive ordinary page requests and can redirect or load their own resources. Browser history may record visits. Never use an action, invitation, payment or secret link. The URL filter cannot detect every unsafe link.
 - Notice parsing retains only the fields you confirm. Pasted source text is cleared when parsing succeeds or the dialog closes. Clicking the toolbar on an HTTPS page reads visible fields locally. Candidate pairs and a permitted URL are passed through temporary session storage and removed when the dashboard reads them. For open-tab observation, the session keeps a tab ID, document and navigation identifiers, site origin and manuscript ID while bound. Saved records include the journal, ID, optional alias and URL, platform label, settings, dates and up to 150 status observations. These are local to the profile, without separate encryption. Use separate browser profiles for different accounts. Hiding details is a display option. Use the browser's extension settings to revoke grants. Removing the last record for a site also requests revocation. Uninstalling can erase records.
-- 无遥测、开发者服务器、扩展云同步或远程脚本。统计在本机计算，仅在主动选择导出时生成日历文件。按站点授权，借用浏览器已有的登录会话访问页面，网站会收到正常访问请求，也可能发生跳转和第三方资源加载，浏览器可能保留访问历史。程序不读取 Cookie。用户主动配置的登录信息和推送密钥以加密形式保存在本机 IndexedDB，不写入备份、日历或报告。掌握浏览器配置的人仍可能使用这些连接。推送服务会收到投递所需的信息和通用提示。请勿填入带有令牌、邀请、审核操作或付款指令的链接，网址过滤不能识别所有风险。
+- 无遥测、开发者服务器、扩展云同步或远程脚本。统计在本机计算，仅在主动选择导出时生成日历文件。按站点授权，借用浏览器已有的登录会话访问页面，网站会收到正常访问请求，也可能发生跳转和第三方资源加载，浏览器可能保留访问历史。程序不读取 Cookie。用户主动配置的登录信息和配对密钥以加密形式保存在本机 IndexedDB，不写入备份、日历或报告。掌握浏览器配置的人仍可能使用这些连接。配套程序只接收通用提醒和必要的通信字段。其电脑配对密钥和可选微信配置使用本机明文文件，须保护文件权限。启用微信后，由该程序直接将投递所需信息和通用模板内容发给腾讯。请勿填入带有令牌、邀请、审核操作或付款指令的链接，网址过滤不能识别所有风险。
 - 通知导入仅保存你确认的字段，成功解析或关闭弹窗时会清空粘贴框。点击工具栏图标后，候选稿号和状态在本机临时传给看板。启用原页面跟踪时，浏览器会话临时保存标签页、文档及导航标识、站点来源和稿号。已保存的数据包含期刊、稿号、可选别名与网址、平台标记、设置、日期、最近 150 条状态记录。数据仅在当前浏览器配置内保存，未单独加密。不同账号请使用不同浏览器配置。隐藏详情只改变显示。可以在扩展管理中撤回权限，移除最后一条同站记录时也会尝试撤权。卸载可能清空记录。
 
 ## Testing
@@ -139,15 +140,15 @@ npm run test:ui
 python3 tools/package.py
 ```
 
-Tests use invented examples only. The unpacked extension is first loaded without site grants. Temporary copies simulate host grants, invoke the toolbar handler and intercept notification payloads. See [test details](docs/compatibility.md) for the multi-site simulation. A loopback HTTPS server serves fictional dashboards with an ephemeral certificate. Browser alarms, script injection, grouping, ID conflicts, custom columns, deadline reminders and session failures run inside a temporary Chromium profile. Five provider APIs are simulated over loopback HTTPS. System notification delivery, mobile receipt, and real journal accounts require local verification.
+Tests use invented examples only. The unpacked extension is first loaded without site grants. Temporary copies simulate host grants, invoke the toolbar handler and intercept notification payloads. See [test details](docs/compatibility.md) for the multi-site simulation. A loopback HTTPS server serves fictional dashboards with an ephemeral certificate. Browser alarms, script injection, grouping, ID conflicts, custom columns, deadline reminders and session failures run inside a temporary Chromium profile. A second Chromium profile exercises the mobile web UI against the actual companion over loopback. Tencent responses use test doubles. No live messages are sent. System notification delivery, mobile receipt, and real journal accounts require local verification.
 
-测试使用虚构案例、独立的 Chromium 配置和本机 HTTPS 模拟站点。自动测试检查扩展生成的通知内容，五个推送通道用本机模拟接口验证，未向真实设备发信，未验证各操作系统是否实际弹出通知。当前发布前实测环境为 macOS。Windows 与 Edge 请按上面的步骤在本机验证。
+测试使用虚构案例、独立的 Chromium 配置及本机 HTTPS 模拟站点。手机测试运行真实配套程序和独立移动尺寸浏览器，腾讯接口使用模拟响应。未使用真实投稿账号、微信账号或实体手机，未核实操作系统通知是否显示。实测环境为 macOS，Windows 与 Edge 尚未实测。
 
 **Contributions**　Use invented HTML fragments only. Never attach manuscript files, real screenshots, portal exports, links, cookies, tokens or author details to a public issue. 反馈请只用虚构字段和模拟页面，切勿公开真实投稿信息。This independent project has no affiliation with any publisher.
 
 
 ### Optional upgrade test · 可选升级测试
 
-After packaging, run `node test/upgrade.mjs /path/to/PaperWatch-Local-1.3.0.zip` with the [original 1.3.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.3.0/PaperWatch-Local-1.3.0.zip), [1.2.1 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.1/PaperWatch-Local-1.2.1.zip) or [1.2.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.0/PaperWatch-Local-1.2.0.zip). The script checks the old file digest and updates a temporary installation in place. It uses the `unzip` utility.
+After packaging, run `node test/upgrade.mjs /path/to/PaperWatch-Local-1.4.0.zip` with the [original 1.4.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.4.0/PaperWatch-Local-1.4.0.zip), [1.3.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.3.0/PaperWatch-Local-1.3.0.zip), [1.2.1 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.1/PaperWatch-Local-1.2.1.zip) or [1.2.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.0/PaperWatch-Local-1.2.0.zip). The script checks the old file digest and updates a temporary installation in place. It uses the `unzip` utility.
 
 构建后，可在 Mac 上用上述命令及旧版官方 ZIP 运行升级测试。脚本校验旧包散列值，在临时配置中创建虚构稿件，原位置更新并核对扩展 ID、记录、历史和截止日，不使用日常浏览器配置。

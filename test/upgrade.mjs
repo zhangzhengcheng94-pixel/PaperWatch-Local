@@ -11,6 +11,7 @@ if (!process.argv[2])
   throw new Error("Pass the previous release ZIP as the first argument");
 const previous = resolve(process.argv[2]);
 const from = new Map([
+  ["1b33e6a688f90fdaccaed91f2f751b35f599eae87f75e2757ade3dc4d1764aa2", "1.4.0"],
   ["ec52f2032abea825111df1ee8498aa96c32bbf4783107bf4260c40397c389c6b", "1.3.0"],
   ["bb46ec5e063274396c747a7b04373c2c64a8ab2615edb0272ec9032ece1e6e49", "1.2.0"],
   ["28dab7865277902fd291225baa2ed9cafa630e52ba2efee70c5c99c2fe9ea12d", "1.2.1"],
@@ -22,6 +23,19 @@ const root = await mkdtemp(join(tmpdir(), "pw-upgrade-")),
   profile = join(root, "profile");
 const reqs = [];
 let previousID, snapshot;
+const loginURL = "https://journal.example.org/author";
+const login =
+  from === "1.4.0"
+    ? {
+        [loginURL]: {
+          url: loginURL,
+          origin: new URL(loginURL).origin,
+          nonce: "fictional-nonce",
+          locked: true,
+          at: 0,
+        },
+      }
+    : {};
 try {
   await mkdir(src);
   for (const version of [from, target]) {
@@ -85,12 +99,36 @@ try {
           submitted: "2026-01-02",
           due: "2099-12-21",
           title: "Fictional alias",
+          ...(from === "1.4.0" ? { url: loginURL } : {}),
         }))
           await p.fill("#" + field, val);
         await p.click("#save");
         await p.locator("#editor").waitFor({ state: "hidden" });
         snapshot = await read();
         assert.equal(snapshot.length, 1);
+        if (from === "1.4.0") {
+          await p.evaluate(
+            async ({ login, loginURL }) => {
+              const { seal } = await import(chrome.runtime.getURL("vault.js"));
+              const push = {};
+              for (const id of ["server", "plus", "bark", "ntfy", "pushover"]) {
+                await seal("push:" + id, ["retired-fixture"]);
+                push[id] = {
+                  active: true,
+                  pending: ["due"],
+                  events: ["changed", "due", "paused"],
+                };
+              }
+              await seal("login:" + loginURL, {
+                user: "fixture",
+                password: "fixture",
+                nonce: login[loginURL].nonce,
+              });
+              await chrome.storage.local.set({ links: { push, login } });
+            },
+            { login, loginURL },
+          );
+        }
         console.log("Old extension created a complete fictional record");
       } else {
         assert.equal(await p.evaluate(() => chrome.runtime.id), previousID);
@@ -104,11 +142,51 @@ try {
         assert.equal(await p.locator("#export").isVisible(), true);
         assert.equal(await p.isVisible("#dataTools"), true);
         assert.equal(await p.isVisible("#connections"), true);
+        await p.waitForFunction(async () =>
+          Array.isArray(
+            (
+              await chrome.runtime.sendMessage({
+                op: "connections",
+                action: "list",
+              })
+            )?.history,
+          ),
+        );
+        if (from === "1.4.0") {
+          const cleared = await p.evaluate(async () => {
+            const { unseal } = await import(chrome.runtime.getURL("vault.js"));
+            return Promise.all(
+              ["server", "plus", "bark", "ntfy", "pushover"].map((id) =>
+                unseal("push:" + id).then(
+                  () => false,
+                  () => true,
+                ),
+              ),
+            );
+          });
+          assert.ok(cleared.every(Boolean));
+          assert.deepEqual(
+            await p.evaluate(async (url) => {
+              const { unseal } = await import(
+                chrome.runtime.getURL("vault.js")
+              );
+              return unseal("login:" + url);
+            }, loginURL),
+            {
+              user: "fixture",
+              password: "fixture",
+              nonce: login[loginURL].nonce,
+            },
+          );
+          console.log(
+            "Removed five legacy credentials and preserved the encrypted login and lock.",
+          );
+        }
         assert.deepEqual(
           await p.evaluate(() =>
             chrome.runtime.sendMessage({ op: "connections", action: "list" }),
           ),
-          { push: {}, login: {} },
+          { push: {}, login, history: [] },
         );
         assert.deepEqual(
           (await p.evaluate(() => chrome.permissions.getAll())).origins,
@@ -119,7 +197,7 @@ try {
           from,
           "→",
           target,
-          "Same extension ID, exact stored record, deadline and history, updated worker, empty connection settings, no host grants.",
+          "Same extension ID, exact stored record, deadline and history, updated worker, no enabled outbound alerts, no host grants.",
         );
       }
     } finally {

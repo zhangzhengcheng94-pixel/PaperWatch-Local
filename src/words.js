@@ -156,9 +156,9 @@ export const messages = {
     "无法继续核对原页面。请重新打开稿件列表并点击扩展图标。",
     "Original document unavailable or changed. Open the list and click the toolbar icon again.",
   ],
-  connections: ["登录与推送", "Sign-in & alerts"],
+  connections: ["提醒与登录", "Sign-in & alerts"],
   autoLogin: ["自动登录", "Automatic sign-in"],
-  pushTab: ["微信与手机推送", "WeChat & mobile"],
+  pushTab: ["提醒中心", "Alert center"],
   portals: ["出版商入口", "Author portals"],
   portalIntro: [
     "带箭头可打开官网或说明，其他入口请从期刊或会议官网进入。规则按可见字段识别，尚未逐站验证真实账号。请自行登录，找到稿号与状态同时可见的页面，点击扩展图标。",
@@ -344,8 +344,8 @@ export const messages = {
     "Fictional data · No site visits or alerts",
   ],
   footer: [
-    "稿件保存在此浏览器 · 推送可选 · 以期刊正式通知为准",
-    "Local records · Optional mobile alerts · Verify decisions with the journal.",
+    "稿件保存在此浏览器 · 本机提醒 · 以期刊正式通知为准",
+    "Local records · Local alerts · Verify decisions with the journal.",
   ],
   journal: ["期刊名称", "Journal name"],
   number: ["稿号（按网站原文）", "Manuscript ID as shown"],
@@ -464,7 +464,7 @@ export const messages = {
     "Enter deadlines on your local calendar, checking the journal’s time zone. One local reminder per window at 7, 3, 1, 0 days and overdue. Recheck dates after status changes. History uses observation times.",
   ],
   how5: [
-    "登录与推送默认关闭。主动配置的密码和密钥在本机加密，推送服务只收到通用提示和投递所需信息。扩展不读取 Cookie，不向开发者发送数据。此浏览器配置中的稿件记录未单独加密。共享设备请用独立配置。隐藏详情适合演示，打开编辑器会显示原值。移除最后一条同站记录时尝试撤销权限。",
-    "Sign-in and push are opt-in. Keys and passwords are encrypted locally. Providers receive routing information and generic alerts. The extension does not read cookies or send data to the developer. Records are local to this browser profile without separate encryption. Use a private profile. Hide details when sharing your screen. Removing the last record for a site requests revocation of its permission.",
+    "默认只在电脑提醒。自愿配置的登录密码与配对密钥在本机加密。手机与微信通过你自己运行的 PaperWatch 接收通用事件。扩展不读取 Cookie，不向开发者发送数据。此浏览器配置中的稿件记录未单独加密。共享设备请用独立配置。隐藏详情适合演示，打开编辑器会显示原值。移除最后一条同站记录时尝试撤销权限。",
+    "By default notifications stay on this computer. Sign-in and pairing keys use local encryption. Optional mobile and WeChat events go to your own PaperWatch companion. The extension does not read cookies or send data to the developer. Records are local to this browser profile without separate encryption. Use a private profile. Hide details when sharing your screen. Removing the last record for a site requests revocation of its permission.",
   ],
 };

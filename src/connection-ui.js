@@ -1,4 +1,11 @@
-import { channels, kinds, validKeys } from "./channels.js";
+import {
+  channels,
+  kinds,
+  validKey,
+  scope,
+  defaults,
+  textFor,
+} from "./channels.js";
 export function connections({
   $,
   button,
@@ -14,7 +21,7 @@ export function connections({
   const dialog = $("linkDialog"),
     pane = $("linkContent"),
     status = $("linkStatus");
-  let current = "server",
+  let current = "desktop",
     settings,
     busy = false,
     generation = 0;
@@ -39,27 +46,46 @@ export function connections({
   };
   const valueText = (code) =>
     ({
-      sent: tx(
-        "服务端已接收，请在设备上核对。",
-        "Accepted by the provider. Verify receipt on your device.",
-      ),
-      limit: tx("服务端限流，请稍后再试。", "Rate limited. Try again later."),
+      sent:
+        current === "desktop"
+          ? tx("已请求本机提醒。", "Desktop alert requested.")
+          : current === "phone"
+            ? tx(
+                "已写入手机端，请在手机上核对。",
+                "Added to your phone feed. Check the device.",
+              )
+            : tx(
+                "微信接口已受理，请核对实际收信。",
+                "WeChat accepted the request. Check receipt.",
+              ),
+      limit: tx("操作频繁，请稍后再试。", "Rate limited. Try again later."),
       network: tx(
-        "连接失败或超时，请检查网络。",
-        "Connection failed or timed out.",
+        "未连接到本机 PaperWatch。请先启动配套程序。",
+        "Cannot reach the local PaperWatch companion. Start it first.",
+      ),
+      notReady:
+        current === "phone"
+          ? tx(
+              "请先开启手机端并完成手机配对。",
+              "Enable mobile access and pair your phone first.",
+            )
+          : tx(
+              "请先在本机程序配置有权限的微信服务号。",
+              "Configure an eligible WeChat service account in the companion first.",
+            ),
+      badPair: tx(
+        "配对密钥无效，请核对本机程序。",
+        "Invalid pairing key. Check the local companion.",
       ),
       rejected: tx(
-        "服务未接收，请核对密钥和订阅。",
-        "Request rejected. Check keys and subscription.",
+        "发送失败，请检查本机程序和账号配置。",
+        "Request failed. Check your companion and account setup.",
       ),
       vault: tx(
         "无法读取本机密钥，请重新配置。",
-        "Local key unavailable. Configure again.",
+        "Local key unavailable. Please pair again.",
       ),
-      disabled: tx(
-        "请先保存并开启通道。",
-        "Save and enable this channel first.",
-      ),
+      disabled: tx("请先保存并开启提醒。", "Save and enable alerts first."),
       form: tx(
         "登录页面已改变，请重新点击扩展图标。",
         "Page changed. Click the toolbar icon on the sign-in page again.",
@@ -92,8 +118,7 @@ export function connections({
       else if (view === generation && dialog.open && enabled())
         result = await send("connections", { action, id: current, ...extra });
       if (view !== generation || !dialog.open) return;
-      if (!["permission", "invalid", "form", "error"].includes(result))
-        await load();
+      if (action === "test" || result === "saved") await load();
       report(result);
     } catch {
       report("error");
@@ -257,45 +282,94 @@ export function connections({
       .join(":");
   const minutes = (el) => (el.value ? el.valueAsNumber / 60000 : NaN);
   function push(c) {
-    const data = settings.push[c.id];
-    const keys = [];
+    const desktop = c.id === "desktop",
+      phone = c.id === "phone";
+    const config = (id) =>
+      settings.push[id] || (id === "desktop" ? defaults() : null);
+    const data = config(c.id);
     const picker = node("select", "");
     picker.id = "linkChannel";
-    picker.setAttribute("aria-label", tx("推送服务", "Provider"));
+    picker.setAttribute("aria-label", tx("提醒方式", "Alert destination"));
     for (const row of channels)
       picker.append(
         new Option(
-          row.name +
-            " · " +
-            tx(...row.devices) +
-            (settings.push[row.id]?.active ? " ✓" : ""),
+          tx(...row.name) + (config(row.id)?.active ? "  ✓" : ""),
           row.id,
         ),
       );
     picker.value = c.id;
     picker.onchange = () => show(picker.value);
-    pane.append(
-      picker,
-      node(
-        "small",
-        c.origin +
-          "  ·  " +
-          (data?.active ? tx("已开启", "Enabled") : tx("已关闭", "Off")),
-      ),
+    const state = node(
+      "strong",
+      data?.active ? tx("已开启", "On") : tx("未开启", "Off"),
+      data?.active ? "alertOn" : "alertOff",
     );
-    pane.append(
-      button(
-        tx("打开服务商官网或说明 ↗", "Open provider site or guide ↗"),
-        () => chrome.tabs.create({ url: c.guide }),
-        "providerHelp",
-      ),
-    );
-    if (data?.last)
+    const head = actions(picker, state);
+    head.classList.add("alertPicker");
+    pane.append(head);
+    const key = input("pairKey");
+    if (desktop) {
       pane.append(
         node(
           "p",
+          tx(
+            "直接使用浏览器通知。无需账号、手机配对或额外程序。",
+            "Uses your browser's notifications. No account, pairing or companion required.",
+          ),
+        ),
+      );
+    } else {
+      const intro = node("section", "", "linkBox");
+      intro.append(
+        node(
+          "strong",
+          tx("仅连接本机 PaperWatch", "Only connects to your own PaperWatch"),
+        ),
+        node(
+          "p",
+          phone
+            ? tx(
+                "在电脑上运行 PaperWatch 配套程序，打开手机端并配对。手机页面打开时接收实时更新，重新打开可查看保留的记录。",
+                "Run the companion on your computer and pair the mobile page. Keep it open for live updates or return to read recent alerts.",
+              )
+            : tx(
+                "需要你自己的微信服务号、模板消息权限和接收人授权。仅由配套程序直连腾讯官方接口。没有这些条件请保持关闭。",
+                "Requires your own eligible WeChat service account, template and approved recipient. The companion connects directly to Tencent. Otherwise leave this off.",
+              ),
+        ),
+        node(
+          "small",
+          tx(
+            "配套程序只接收提醒类型，不接收稿件内容和投稿账号。",
+            "The companion receives event types only, without manuscript or sign-in details.",
+          ),
+        ),
+      );
+      pane.append(intro);
+      key.maxLength = 48;
+      key.placeholder = data
+        ? tx("留空保留已配对的密钥", "Leave blank to keep current key")
+        : tx(
+            "从本机配套程序复制 pw1_ 开头的密钥",
+            "Copy the pw1_ key from your local companion",
+          );
+      pane.append(label(tx("本机配对密钥", "Local pairing key"), key));
+      pane.append(
+        button(
+          tx("查看配对说明 ↗", "Open pairing guide ↗"),
+          () =>
+            chrome.tabs.create({
+              url: "https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/blob/v1.5.0/docs/connections.md",
+            }),
+          "providerHelp",
+        ),
+      );
+    }
+    if (data?.last)
+      pane.append(
+        node(
+          "small",
           stamp(data.last.at) + " · " + valueText(data.last.status),
-          "linkBox",
         ),
       );
     if (data?.pending.length)
@@ -305,48 +379,6 @@ export function connections({
           tx("免打扰结束后合并发送。", "Digest queued until quiet hours end."),
         ),
       );
-    if (c.id === "ntfy")
-      pane.append(
-        node(
-          "p",
-          tx(
-            "公开主题知道名字就能订阅。请使用随机主题，在手机订阅同名主题。访问令牌选填。",
-            "Anyone with a public topic name can subscribe. Use a random topic and subscribe to it on your phone. Access token optional.",
-          ),
-        ),
-      );
-    if (c.id === "server" || c.id === "plus")
-      pane.append(
-        node(
-          "p",
-          tx(
-            "先在服务商处绑定微信，再填写个人密钥。",
-            "Link your WeChat account with the provider, then enter your personal key.",
-          ),
-        ),
-      );
-    for (const [i, name] of c.fields.entries()) {
-      const el = input("pushKey" + i);
-      el.maxLength = 160;
-      if (data)
-        el.placeholder = tx(
-          "全部留空可沿用已保存配置",
-          "Leave all fields empty to keep saved keys",
-        );
-      keys.push(el);
-      pane.append(label(name, el));
-      if (c.id === "ntfy" && i === 0)
-        pane.append(
-          button(
-            tx("生成并显示新随机主题", "Generate and show new topic"),
-            () => {
-              el.type = "text";
-              el.value = "pw-" + crypto.randomUUID().replaceAll("-", "");
-              el.select();
-            },
-          ),
-        );
-    }
     const events = actions();
     const choices = kinds.map((k, i) => {
       const el = input("notify-" + k, "checkbox");
@@ -386,19 +418,18 @@ export function connections({
       node(
         "small",
         tx(
-          "仅向所选服务发送通用提示，不含稿件信息。按本机时间，静默期结束后合并提醒。测试会立即发送。",
-          "Only generic alerts go to the selected provider. Quiet hours use local time and queue one digest. Tests send immediately.",
+          "按本机时间合并免打扰期间的提醒。测试会立即发出。",
+          "Quiet hours use local time and queue one digest. Tests send immediately.",
         ),
       ),
     );
     const save = button(
       tx("保存并开启", "Save and enable"),
       () => {
-        const values = keys.map((el) => el.value.trim());
-        const reuse = data && values.every((v) => !v);
+        const value = key.value.trim();
         const picked = kinds.filter((k, i) => choices[i].checked);
         if (
-          (!reuse && !validKeys(c.id, values)) ||
+          (!desktop && (value || !data) && !validKey(value)) ||
           !picked.length ||
           (quiet.checked &&
             (!from.value || !to.value || from.value === to.value))
@@ -407,13 +438,13 @@ export function connections({
         run(
           "save",
           {
-            keys: reuse ? null : values,
+            key: desktop ? "" : value,
             events: picked,
             hours: quiet.checked ? [minutes(from), minutes(to)] : null,
           },
-          c.origin,
+          desktop ? "" : scope,
         );
-        keys.forEach((el) => (el.value = ""));
+        key.value = "";
       },
       "primary",
     );
@@ -427,9 +458,46 @@ export function connections({
         button(tx("停用", "Disable"), () => run("disable")),
       );
     }
-    if (data)
-      controls.append(button(tx("删除密钥", "Delete keys"), () => run("drop")));
+    if (!desktop && data)
+      controls.append(button(tx("解除配对", "Unpair"), () => run("drop")));
     pane.append(controls);
+    if (desktop) {
+      const list = node("section", "", "alertLog");
+      const history = settings.history || [];
+      list.append(
+        actions(
+          node("strong", tx("最近提醒", "Recent alerts")),
+          node("small", tx("仅本机 · 最多 50 条", "Local · Latest 50")),
+        ),
+      );
+      if (!history.length)
+        list.append(
+          node(
+            "p",
+            tx(
+              "状态、期限和暂停提醒会保留在这里。",
+              "Status, deadline and paused checks will appear here.",
+            ),
+          ),
+        );
+      for (const e of history) {
+        const line = node("div", "", "alertLine");
+        line.append(
+          node("small", stamp(e.at)),
+          node("p", textFor([e.kind], tx("zh", "en"))),
+        );
+        list.append(line);
+      }
+      pane.append(list);
+      if (history.length)
+        pane.append(
+          button(
+            tx("清空提醒记录", "Clear alert history"),
+            () => run("clear"),
+            "providerHelp",
+          ),
+        );
+    }
   }
   function show(id) {
     current = id;
@@ -457,7 +525,7 @@ export function connections({
       if (settings && !busy && current !== "login") show("login");
     };
     $("tabPush").onclick = () => {
-      if (settings && !busy && current === "login") show("server");
+      if (settings && !busy && current === "login") show("desktop");
     };
     dialog.showModal();
     load();
@@ -466,7 +534,7 @@ export function connections({
     open(
       getCapture()?.login
         ? "login"
-        : $("connections").dataset.target || "server",
+        : $("connections").dataset.target || "desktop",
     );
   dialog.addEventListener("close", () => {
     generation++;

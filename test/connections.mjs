@@ -9,7 +9,7 @@ import { createServer } from "node:https";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { X509Certificate, createHash } from "node:crypto";
-import { channels } from "../src/channels.js";
+
 import { dateKey } from "../src/model.js";
 
 const tmp = await mkdtemp(join(tmpdir(), "pw-links-"));
@@ -17,9 +17,7 @@ const src = join(tmp, "extension");
 
 let server, context, page, worker;
 const portal = "https://journal.example.org";
-const hosts = channels
-  .map((c) => new URL(c.origin).host)
-  .concat("journal.example.org");
+const hosts = ["journal.example.org"];
 const form =
   '<form method="post" action="/session"><input name="username" type="text"><input type="password" name="pass"><button type="submit">Sign in</button></form>';
 const requests = [],
@@ -27,23 +25,7 @@ const requests = [],
 let visibleStatus = "Under Review",
   mode = "normal",
   signed = false,
-  rejectPush = "",
-  redirectPush = "",
   loginAttempts = 0;
-const replies = {
-  server: { code: 0, data: { errno: 0 } },
-  plus: { code: 200 },
-  bark: { code: 200 },
-  ntfy: { event: "message", id: "fake" },
-  pushover: { status: 1 },
-};
-const keys = {
-  server: ["SCT" + "0".repeat(28)],
-  plus: ["a".repeat(32)],
-  bark: ["fixture-device-123456"],
-  ntfy: ["test-topic-" + "x".repeat(18), "tk_sample_private"],
-  pushover: ["u".repeat(30), "y".repeat(30)],
-};
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const until = async (predicate) => {
   for (let i = 0; i < 110; i++) {
@@ -112,47 +94,12 @@ try {
     { key: await readFile(key), cert: await readFile(cert) },
     async (req, res) => {
       const host = req.headers.host;
-      const c = channels.find((c) => new URL(c.origin).hostname === host);
+
       let body = "";
       for await (const chunk of req) body += chunk;
       if (req.url === "/favicon.ico") {
         res.writeHead(404);
         res.end();
-        return;
-      }
-      if (c) {
-        if (
-          req.method !== "POST" ||
-          req.headers.cookie ||
-          req.headers.referer ||
-          /EX-541|Secret Journal|private_title|test_account|test_password|journal\.example\.org/.test(
-            body,
-          )
-        )
-          errors.push("unsafe payload");
-        requests.push({
-          id: c.id,
-          url: req.url,
-          body,
-          auth: req.headers.authorization,
-        });
-        if (c.id === redirectPush) {
-          res.writeHead(307, { Location: portal + "/wrong" });
-          res.end();
-          return;
-        }
-        res.setHeader("Content-Type", "application/json");
-        res.end(
-          JSON.stringify(
-            rejectPush === c.id
-              ? {
-                  code: 401,
-                  status: 0,
-                  message: "secret echo must stay out of storage",
-                }
-              : replies[c.id],
-          ),
-        );
         return;
       }
       if (host !== "journal.example.org") {
@@ -260,7 +207,7 @@ try {
     auto: true,
   };
   assert.equal(await send({ op: "save", data }), "saved");
-  assert.deepEqual(await links(), { login: {}, push: {} });
+  assert.deepEqual(await links(), { login: {}, push: {}, history: [] });
   assert.equal(await check(), "paused");
   assert.equal(loginAttempts, 0);
   assert.deepEqual(requests, []);
@@ -350,39 +297,6 @@ try {
   console.log(
     "PASS CAPTCHA, MFA, action drift, bad password and lock after one attempt",
   );
-  await page.click("#connections");
-  await page.click("#tabPush");
-  await page.locator("#pushSave").waitFor();
-  if (process.env.DOCS14)
-    await page.locator("#linkDialog").screenshot({ path: "../push14.png" });
-  await page.fill("#pushKey0", keys.server[0]);
-  await page.click("#pushSave");
-  await page.locator("#pushTest").waitFor();
-  await page.click("#pushTest");
-  await until(async () => !!(await links()).push.server?.last);
-  assert.equal((await links()).push.server.last.status, "sent");
-  await page.keyboard.press("Escape");
-  const config = (id, events = ["changed", "paused", "due"], hours = null) =>
-    call("save", id, { keys: keys[id], hours, events });
-  for (const id of ["plus", "bark", "ntfy", "pushover"]) {
-    assert.equal(await config(id), "saved");
-    assert.equal(await call("test", id), "sent");
-  }
-  assert.equal(requests.length, 5);
-  assert.equal(requests[0].url, "/" + keys.server[0] + ".send");
-  assert.equal(requests[1].url, "/send");
-  assert.equal(JSON.parse(requests[1].body).token, keys.plus[0]);
-  assert.equal(requests[2].url, "/push");
-  assert.equal(JSON.parse(requests[2].body).device_key, keys.bark[0]);
-  assert.equal(requests[3].auth, "Bearer " + keys.ntfy[1]);
-  assert.equal(requests[4].url, "/1/messages.json");
-  assert.equal(
-    new URLSearchParams(requests[4].body).get("user"),
-    keys.pushover[1],
-  );
-  console.log(
-    "PASS five independent TLS POST requests with correct paths, keys, response handling and generic messages",
-  );
   const stored = () =>
     page.evaluate(async () =>
       JSON.stringify([
@@ -393,12 +307,7 @@ try {
     );
   const safe = async () => {
     const s = await stored();
-    for (const marker of [
-      "test_account",
-      "test_password",
-      "secret echo",
-      ...Object.values(keys).flat(),
-    ])
+    for (const marker of ["test_account", "test_password", "secret echo"])
       assert.equal(s.includes(marker), false);
   };
   await safe();
@@ -427,13 +336,13 @@ try {
         )
         .sort();
     });
-  assert.deepEqual(await vault(), [false, ...Array(6).fill("sealed")]);
+  assert.deepEqual(await vault(), [false, "sealed"]);
   await context.close();
   await launch();
   assert.equal(await check(), "paused");
   assert.equal(loginAttempts, 2);
   assert.equal((await links()).login[data.url].locked, true);
-  assert.equal(await call("test", "bark"), "sent");
+
   await call("unlock", data.url);
   mode = "normal";
   assert.equal(await check(), "same");
@@ -443,46 +352,26 @@ try {
   );
   const local = new Date();
   const now = local.getHours() * 60 + local.getMinutes();
-  await config(
-    "ntfy",
-    ["changed", "due"],
-    [(now + 1430) % 1440, (now + 90) % 1440],
+  assert.equal(
+    await call("save", "desktop", {
+      events: ["changed", "due"],
+      hours: [(now + 1430) % 1440, (now + 90) % 1440],
+    }),
+    "saved",
   );
-  await config("server", ["due"]);
-  rejectPush = "plus";
-  redirectPush = "bark";
-  const before = requests.length;
   visibleStatus = "With Editor";
   assert.equal(await check(), "changed");
-  assert.deepEqual(
-    requests
-      .slice(before)
-      .map((r) => r.id)
-      .sort(),
-    ["bark", "plus", "pushover"],
-  );
-  const first = (await links()).push;
-  assert.deepEqual(first.ntfy.pending, ["changed"]);
-  assert.equal(first.plus.last.status, "rejected");
-  await page.locator('#connections[data-target="plus"]').waitFor();
-  assert.equal(first.bark.last.status, "network");
-  assert.equal(first.pushover.last.status, "sent");
-  await safe();
-  rejectPush = redirectPush = "";
-  for (const id of ["plus", "bark", "pushover"])
-    assert.equal(await call("disable", id), "saved");
-  assert.equal(await call("test", "plus"), "disabled");
-  const old = requests.length;
+  assert.deepEqual((await links()).push.desktop.pending, ["changed"]);
   visibleStatus = "Major Revision";
   assert.equal(await check(), "changed");
-  assert.equal(requests.length, old);
+  assert.deepEqual((await links()).push.desktop.pending, ["changed"]);
   const trigger = async (endQuiet = false) =>
     worker.evaluate(async (endQuiet) => {
       const { paperwatch, links } = await chrome.storage.local.get([
         "paperwatch",
         "links",
       ]);
-      if (endQuiet) links.push.ntfy.hours = null;
+      if (endQuiet) links.push.desktop.hours = null;
       else
         paperwatch.papers[0].due = new Date(Date.now() + 36 * 3600000)
           .toISOString()
@@ -494,27 +383,30 @@ try {
       });
     }, endQuiet);
   await trigger();
-  await until(async () => (await links()).push.ntfy.pending.length === 2);
-  await until(async () => (await links()).push.server.last?.status === "sent");
-  assert.deepEqual(
-    requests.slice(old).map((r) => r.id),
-    ["server"],
-  );
+  await until(async () => (await links()).push.desktop.pending.length === 2);
   await trigger(true);
-  await until(async () => (await links()).push.ntfy.pending.length === 0);
-  assert.deepEqual(
-    requests.slice(old).map((r) => r.id),
-    ["server", "ntfy"],
+  await until(async () => (await links()).push.desktop.pending.length === 0);
+  const alertData = await links();
+  assert.equal(alertData.push.desktop.last.status, "sent");
+  assert.equal(alertData.history[0].kind, "due");
+  assert.ok(alertData.history.some((e) => e.kind === "paused"));
+  assert.equal(alertData.history.filter((e) => e.kind === "changed").length, 3);
+  for (const entry of alertData.history)
+    assert.deepEqual(Object.keys(entry).sort(), ["at", "kind"]);
+  await page.click("#connections");
+  await page.click("#tabPush");
+  await page.locator(".alertLine").first().waitFor();
+  assert.equal(
+    await page.locator(".alertLine").count(),
+    alertData.history.length,
   );
-  const message = JSON.parse(requests.at(-1).body).message;
-  assert.equal(message.match(/activity/g).length, 1);
-  assert.match(message, /deadlines/);
+  await page.keyboard.press("Escape");
+  await call("clear", "desktop");
+  assert.deepEqual((await links()).history, []);
   await safe();
   console.log(
-    "PASS channel filters, HTTP 200 API failure, redirect refusal, deadline event, quiet-hours digest and delivery isolation",
+    "PASS local alert history, deadline, independent filters, quiet digest and clearing",
   );
-  for (const c of channels) assert.equal(await call("drop", c.id), "saved");
-  assert.deepEqual((await links()).push, {});
   assert.deepEqual(await vault(), [false, "sealed"]);
   const pk = await page.evaluate(
     async () =>
@@ -524,9 +416,7 @@ try {
   assert.deepEqual((await links()).login, {});
   assert.deepEqual(await vault(), [false]);
   assert.deepEqual(errors, []);
-  console.log(
-    "PASS removal of provider keys and automatic deletion of unbound credentials",
-  );
+  console.log("PASS automatic deletion of unbound credentials");
 } finally {
   if (context) await context.close();
   if (server) {

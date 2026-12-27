@@ -1,77 +1,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { channels, validKeys, quietNow } from "../src/channels.js";
-import { accepted, payload } from "../src/push.js";
+import { channels, validKey, quietNow, endpoint } from "../src/channels.js";
+import { localRequest } from "../src/push.js";
 import { portals, portalFor, contextURL } from "../src/portals.js";
 import { stage } from "../src/model.js";
-const keys = {
-  server: ["SCT" + "0".repeat(25)],
-  plus: ["a".repeat(32)],
-  ntfy: ["sample-topic-for-unit-tests", ""],
-  bark: ["fixture-device-key"],
-  pushover: ["a".repeat(30), "b".repeat(30)],
-};
-test("Every provider has exactly one fixed HTTPS origin allowed by CSP", () => {
-  const csp = JSON.parse(readFileSync("src/manifest.json"))
-    .content_security_policy.extension_pages;
-  const allowed = csp.match(/connect-src ([^;]+)/)[1].split(" ");
-  assert.equal(allowed.length, 5);
-  assert.deepEqual(
-    channels.map((c) => c.origin),
-    allowed,
+test("Phone and WeChat connect only to the user's own local receiver", () => {
+  const m = JSON.parse(readFileSync("src/manifest.json"));
+  assert.deepEqual(m.optional_host_permissions, [
+    "https://*/*",
+    "http://127.0.0.1/*",
+  ]);
+  assert.equal(
+    m.content_security_policy.extension_pages.match(/connect-src ([^;]+)/)[1],
+    endpoint,
   );
-  for (const c of channels) {
-    const data = keys[c.id];
-    assert.ok(validKeys(c.id, data));
-    const { url, body, headers } = payload(
-      c.id,
-      data,
-      ["changed", "EX-777", "due", "alias", "paused", "test"],
-      "zh",
-    );
-    assert.equal(new URL(url).origin, c.origin);
-    const content = decodeURIComponent(String(body));
-    assert.match(content, /状态/);
-    assert.match(content, /返修/);
-    assert.match(content, /暂停/);
-    assert.doesNotMatch(content, /EX-777|alias|测试/);
-    assert.equal(headers.Authorization, undefined);
-    assert.throws(() => payload(c.id, ["../other"], ["changed"], "en"));
-    assert.throws(() => payload(c.id, data, ["title"], "en"));
-  }
+  assert.equal(endpoint, "http://127.0.0.1:17683");
+  assert.deepEqual(
+    channels.map((c) => c.id),
+    ["desktop", "phone", "wechat"],
+  );
+  assert.equal(validKey("test"), false);
 });
-test("Wire formats handle independent access tokens and provider errors on HTTP 200", () => {
-  const a = payload("server", keys.server, ["test"], "en");
-  assert.equal(a.url, "https://sctapi.ftqq.com/" + keys.server[0] + ".send");
-  assert.equal(a.body.get("title"), "PaperWatch Local");
-  const b = payload(
-    "ntfy",
-    ["topic-long-enough-for-test", "tk_placeholder"],
-    ["due"],
+test("Signed envelopes carry only event names and protocol fields", async () => {
+  const key = "pw1_" + "0".repeat(43);
+  const request = await localRequest(
+    "phone",
+    key,
+    ["changed", "changed", "test", "EX-Private", "due"],
     "zh",
   );
-  assert.equal(b.headers.Authorization, "Bearer tk_placeholder");
-  assert.doesNotMatch(b.body, /tk_placeholder/);
-  assert.equal(
-    JSON.parse(payload("plus", keys.plus, ["changed"], "en").body).channel,
-    "wechat",
-  );
-  for (const c of channels)
-    for (const invalid of [
-      null,
-      {},
-      [],
-      { code: 403, status: 0 },
-      { code: 0, data: { errno: 1 } },
-    ])
-      assert.equal(accepted(c.id, invalid), false);
-  assert.equal(accepted("server", { code: 0, data: { errno: 0 } }), true);
-  assert.equal(accepted("pushover", { status: 1 }), true);
-  assert.equal(accepted("ntfy", { id: "123", event: "message" }), true);
-  assert.equal(accepted("ntfy", { id: "123", event: "open" }), false);
-  assert.equal(accepted("bark", { code: 200 }), true);
-  assert.equal(accepted("plus", { code: 200 }), true);
+  const msg = JSON.parse(request.body);
+  assert.deepEqual(msg.events, ["changed", "due"]);
+  assert.deepEqual(Object.keys(msg).sort(), [
+    "at",
+    "channel",
+    "events",
+    "lang",
+    "nonce",
+    "operation",
+  ]);
+  assert.ok(!JSON.stringify(request).includes(key));
+  await assert.rejects(() => localRequest("example", key, ["due"], "zh"));
+  await assert.rejects(() => localRequest("wechat", "bad", ["due"], "zh"));
 });
 test("Quiet interval includes start and excludes end, including midnight", () => {
   const d = (hr, min = 0) => new Date(2026, 0, 14, hr, min);

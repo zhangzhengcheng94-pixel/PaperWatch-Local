@@ -5,3 +5,9 @@ build/
 *.zip
 .env*
 *.log
+
+# Private companion state
+wechat.json
+extension.key
+*.pem
+*.key

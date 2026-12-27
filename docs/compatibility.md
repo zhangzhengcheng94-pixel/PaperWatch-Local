@@ -1,12 +1,12 @@
 # Portal coverage · 投稿系统与验证范围
 
-**PaperWatch Local 1.4.0 · 2026-12-26**
+**PaperWatch Local 1.5.0 · 2026-12-26**
 
-63 组规则覆盖期刊、会议和预印本页面。新增 41 组。规则按域名或路径组合使用，也可能共用同一套字段读取逻辑。各行代表可见字段配置，不能据此确定独立投稿系统数量、可自动登录的站点数或真实账号成功率。未列站点仍可尝试通用表格、自定义列名、通知导入或手动记录。
+63 组规则覆盖期刊、会议和预印本页面。规则按域名或路径组合使用，也可能共用同一套字段读取逻辑。各行代表可见字段配置，不能据此确定独立投稿系统数量、可自动登录的站点数或真实账号成功率。未列站点仍可尝试通用表格、自定义列名、通知导入或手动记录。
 
-49 个链接指向官网、投稿入口或帮助页。HTTP 列记录本次匿名请求跟随 HTTPS 跳转后的响应，44 个返回 200，4 个返回 403，1 个返回 503。未列链接的站点请由期刊、会议官网或原邮件进入。下表使用虚构字段做回归测试，未登录真实投稿账户。[登录与推送](connections.md) 需要另行设置。
+49 个链接指向官网、投稿入口或帮助页。HTTP 列沿用 1.4.0 发布时匿名请求跟随 HTTPS 跳转后的响应，44 个返回 200，4 个返回 403，1 个返回 503。未列链接的站点请由期刊、会议官网或原邮件进入。下表使用虚构字段做回归测试，未登录真实投稿账户。[提醒与登录](connections.md) 需要另行设置。
 
-The 63 visible-field profiles cover journals, conferences and preprint servers. Profiles may share a system or reader. This count does not measure live sign-in success. HTTP results are anonymous checks of 49 links after HTTPS redirects. Use the corresponding journal, meeting or original message for entries without a link. Samples below use fictional layouts. See [connection requirements](connections.md).
+The 63 visible-field profiles cover journals, conferences and preprint servers. Profiles may share a system or reader. This count does not measure live sign-in success. HTTP results are from the 1.4.0 anonymous checks of 49 links after HTTPS redirects. Use the corresponding journal, meeting or original message for entries without a link. Samples below use fictional layouts. See [connection requirements](connections.md).
 
 | Platform · 站点 | HTTP | Example fields · 模拟字段 | Fictional check · 模拟结果 |
 |---|---|---|---|
@@ -88,7 +88,7 @@ The 63 visible-field profiles cover journals, conferences and preprint servers. 
 See [testing commands](../README.md#testing). On macOS, Playwright Chromium loads a clean temporary profile. Tests use fabricated data and loopback HTTPS. Temporary builds simulate host grants and suppress native notification delivery.
 
 - [Scheduled checks](../test/portals.mjs) run one shared fictional manuscript ID across 62 distinct hosts using 11 alarms. A second batch checks 60 active papers after two terminal decisions, totaling 122 local GETs. [Browser tests](../test/browser.mjs) cover the remaining Elsevier private-link profile in its original tab without saving the URL.
-- [Profile tests](../test/profiles.mjs) exercise cards, similar IDs, conflicting readings, hidden states and login prompts. [Connections](../test/connections.mjs) tests one local sign-in server, five simulated endpoints, error handling, persistence and quiet hours.
-- [Upgrade checks](../test/upgrade.mjs) start with a checksum-verified 1.2.0, 1.2.1 or 1.3.0 ZIP. They compare the extension ID and complete fictional record, check background activation, and verify that no new connections or grants were enabled.
+- [Profile tests](../test/profiles.mjs) exercise cards, similar IDs, conflicting readings, hidden states and login prompts. [Connections](../test/connections.mjs) tests a local sign-in server, error handling, persistence and quiet hours. [Mobile](../test/mobile.mjs) connects a temporary extension and a separate phone-sized Chromium session via the bundled companion, including deadline, disconnect, reconnect and unpair scenarios. WeChat calls use simulated responses.
+- [Upgrade checks](../test/upgrade.mjs) start with a checksum-verified 1.2.0, 1.2.1, 1.3.0 or 1.4.0 ZIP. They compare the extension ID and complete fictional record, check background activation, and verify that no new external alerts or site grants were enabled. An upgrade from 1.4.0 checks that five retired delivery credentials are cleared and a locked sign-in binding survives.
 - 在 macOS 上用临时 Chromium 配置验证。62 个模拟站点分别使用同一稿号，11 轮定时检查后再批查 60 篇未结束稿件，共 122 次本地访问。另测 Elsevier 临时链接原页跟踪，并对全部 63 组规则检查卡片读取、相似稿号、同号冲突、状态缺失与登录阻断。
-- 自动登录用虚构账号和本机模拟站点。五种远程推送都用隔离的 HTTPS 模拟服务。未验证真实账号登录、真实设备收信、Windows、正式版 Chrome 或 Edge、系统日历导入与系统通知显示。
+- 自动登录用虚构账号和本机模拟站点。手机端以独立浏览器窗口和本机配套程序测试，微信接口模拟返回。用四个旧版 ZIP 验证原位升级，检查旧通道密钥清理、登录绑定保留和稿件记录一致性。未验证真实账号登录、真实设备收信、Windows、正式版 Chrome 或 Edge、系统日历导入与系统通知显示。

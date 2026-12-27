@@ -1422,3 +1422,39 @@ label.linkRow {
 #connections.linkWarning {
   border-color: var(--warm);
 }
+#linkContent .alertPicker select {
+  flex: 1;
+  min-width: 145px;
+  width: auto;
+}
+.alertOn,
+.alertOff {
+  padding: 5px 11px;
+  font-size: 13px;
+  background: var(--soft);
+  border-radius: 20px;
+  color: var(--gray);
+}
+.alertOn {
+  background: var(--tint);
+  color: var(--mint);
+}
+.alertLog {
+  display: grid;
+  gap: 9px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  max-height: 200px;
+  overflow: auto;
+}
+.alertLog .linkRow {
+  justify-content: space-between;
+}
+.alertLine {
+  padding: 8px 12px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+#linkContent .alertLine p {
+  color: var(--ink);
+}

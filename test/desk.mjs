@@ -50,9 +50,9 @@ try {
   await p.click("#connections");
   await p.locator("#pushSave").waitFor();
   await p.check("#quietEnabled");
-  if (process.env.DOCS14)
-    await p.locator("#linkDialog").screenshot({ path: "../push-zh.png" });
-  await p.fill("#pushKey0", "bad");
+  assert.equal(await p.locator("#linkChannel option").count(), 3);
+  await p.selectOption("#linkChannel", "phone");
+  await p.fill("#pairKey", "bad");
   await p.click("#pushSave");
   await p.locator("#linkStatus.bad").waitFor();
   assert.equal(
@@ -60,8 +60,8 @@ try {
       chrome.runtime.sendMessage({
         op: "connections",
         action: "save",
-        id: "bark",
-        keys: ["fake-test-value"],
+        id: "phone",
+        key: "pw1_" + "x".repeat(43),
         events: ["due"],
         hours: null,
       }),
@@ -218,7 +218,7 @@ try {
     );
   }
   await p.click("#connections");
-  await p.selectOption("#linkChannel", "ntfy");
+  await p.selectOption("#linkChannel", "wechat");
   await p.check("#quietEnabled");
   assert.equal(
     await p

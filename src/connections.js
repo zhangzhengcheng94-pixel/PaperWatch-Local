@@ -1,18 +1,33 @@
-import { provider, kinds, validKeys, quietNow } from "./channels.js";
+import {
+  provider,
+  kinds,
+  validKey,
+  quietNow,
+  defaults,
+  scope,
+} from "./channels.js";
+import { retire } from "./retire.js";
 import { deliver } from "./push.js";
 import { seal, unseal, erase } from "./vault.js";
 import { inspect, loginForm } from "./login.js";
-import { safeURL, pattern } from "./model.js";
+import { safeURL } from "./model.js";
 
 const api = chrome;
 const enabled = async (origin) =>
   api.permissions.contains({ origins: [origin + "/*"] });
-const read = async () =>
-  (await api.storage.local.get("links")).links || { push: {}, login: {} };
+const raw = async () =>
+  (await api.storage.local.get("links")).links || {
+    login: {},
+    push: {},
+  };
 let writes = Promise.resolve();
 function edit(fn) {
   const next = writes.then(async () => {
-    const links = await read();
+    const links = await raw();
+    if (links.version !== 2) {
+      const { paperwatch } = await api.storage.local.get("paperwatch");
+      await retire(links, paperwatch?.papers || []);
+    }
     const value = await fn(links);
     await api.storage.local.set({ links });
     return value;
@@ -20,6 +35,13 @@ function edit(fn) {
   writes = next.catch(() => {});
   return next;
 }
+export async function read() {
+  const links = await raw();
+  if (links.version !== 2) return edit((x) => x);
+  return links;
+}
+const current = (links, id) =>
+  links.push[id] || (id === "desktop" ? defaults() : null);
 function validSchedule(m) {
   return (
     Array.isArray(m.events) &&
@@ -34,10 +56,18 @@ function validSchedule(m) {
 }
 const inUse = (papers, url) =>
   papers.some((p) => !p.archived && p.url === url && safeURL(url));
-export async function configure(m, { mask, papers, lang }) {
+export async function configure(m, { mask, papers, lang }, postLocal) {
   if (mask) return "stale";
   const { id, action } = m;
-  if (action === "list") return read();
+  if (action === "list") {
+    const { push, login, history = [] } = await read();
+    return { push, login, history };
+  }
+  if (action === "clear")
+    return edit((links) => {
+      links.history = [];
+      return "saved";
+    });
   if (action === "bind") {
     const { site, url, user, password } = m;
     if (
@@ -88,57 +118,64 @@ export async function configure(m, { mask, papers, lang }) {
       } else links.login[id].locked = false;
       return "saved";
     });
-  const c = provider(id);
-  if (!c) return "invalid";
-  if (action === "drop") {
+
+  if (!provider(id)) return "invalid";
+  if (action === "test") return transmit(id, ["test"], lang, postLocal);
+  if (action === "drop" && id !== "desktop") {
     await edit(async (links) => {
       await erase("push:" + id);
       delete links.push[id];
+      if (!links.push.phone && !links.push.wechat) {
+        await api.permissions
+          .remove({ origins: [scope + "/*"] })
+          .catch(() => {});
+      }
     });
-    if (!papers.some((p) => p.url && pattern(p.url) === c.origin + "/*"))
-      await api.permissions
-        .remove({ origins: [c.origin + "/*"] })
-        .catch(() => {});
     return "saved";
   }
-  if (action === "test") return transmit(id, ["test"], lang);
-  return edit(async (links) => {
-    const current = links.push[id];
-    if (action === "disable" && current) {
-      current.active = false;
-      current.pending = [];
-      current.nonce = crypto.randomUUID();
+  if (action === "disable")
+    return edit((links) => {
+      const slot = current(links, id);
+      if (!slot) return "invalid";
+      links.push[id] = {
+        ...slot,
+        active: false,
+        pending: [],
+        nonce: crypto.randomUUID(),
+      };
       return "saved";
-    }
-    if (
-      action !== "save" ||
-      !validSchedule(m) ||
-      (!m.keys && !current) ||
-      (m.keys && !validKeys(id, m.keys))
-    )
-      return "invalid";
-    if (!(await enabled(c.origin))) return "permission";
-    if (m.keys) await seal("push:" + id, m.keys);
+    });
+  if (action !== "save" || !validSchedule(m)) return "invalid";
+  const old = current(await read(), id);
+  if (id !== "desktop") {
+    if (!validKey(m.key) && (m.key || !old)) return "invalid";
+    if (!(await enabled(scope))) return "permission";
+    const key = m.key || (await unseal("push:" + id));
+    const result = await deliver(id, key, [], lang, "probe");
+    if (result !== "sent") return result;
+  }
+  return edit(async (links) => {
+    const slot = current(links, id);
+    if (slot?.nonce !== old?.nonce) return "stale";
+    if (id !== "desktop" && m.key) await seal("push:" + id, m.key);
     links.push[id] = {
       active: true,
       events: [...new Set(m.events)],
       hours: m.hours,
       pending:
-        !m.keys && current
-          ? current.pending.filter((k) => m.events.includes(k))
-          : [],
+        !m.key && old ? old.pending.filter((k) => m.events.includes(k)) : [],
       nonce: crypto.randomUUID(),
     };
     return "saved";
   });
 }
-// Each provider has its own queue. A slow or failed request never prevents a
-// different channel from receiving an event. Tests bypass quiet hours only.
+// One failing channel cannot block another. Keep a bounded, generic
+// event history locally, independent of the desktop notification setting.
 const queues = new Map();
-function transmit(id, events, lang) {
+function transmit(id, events, lang, postLocal) {
   const job = (queues.get(id) || Promise.resolve())
     .then(async () => {
-      const config = (await read()).push[id];
+      const config = current(await read(), id);
       if (!config?.active) return "disabled";
       const test = events[0] === "test";
       const batch = test
@@ -152,8 +189,11 @@ function transmit(id, events, lang) {
       if (!batch.length) return "none";
       const commit = (fn) =>
         edit((links) => {
-          const current = links.push[id];
-          if (current?.nonce === config.nonce) fn(current);
+          const slot = current(links, id);
+          if (slot?.nonce === config.nonce) {
+            fn(slot);
+            links.push[id] = slot;
+          }
         });
       if (!test && quietNow(config.hours)) {
         if (events.length)
@@ -163,12 +203,14 @@ function transmit(id, events, lang) {
         return "quiet";
       }
       let status = "permission";
-      if (await enabled(provider(id).origin)) {
+      if (id === "desktop")
+        status = (await postLocal(batch, lang)) ? "sent" : "denied";
+      else if (await enabled(scope)) {
         try {
-          const keys = await unseal("push:" + id);
-          if ((await read()).push[id]?.nonce !== config.nonce)
+          const key = await unseal("push:" + id);
+          if (current(await read(), id)?.nonce !== config.nonce)
             return "disabled";
-          status = await deliver(id, keys, batch, lang);
+          status = await deliver(id, key, batch, lang);
         } catch {
           status = "vault";
         }
@@ -183,17 +225,24 @@ function transmit(id, events, lang) {
   queues.set(id, job);
   return job;
 }
-export async function notify(kind, lang) {
-  const { push } = await read();
+export async function notify(kind, lang, postLocal) {
+  if (kind && !kinds.includes(kind)) return;
+  if (kind)
+    await edit((links) => {
+      links.history = [
+        { kind, at: Date.now() },
+        ...(links.history || []),
+      ].slice(0, 50);
+    });
+  const links = await read();
+  const ids = ["desktop", "phone", "wechat"].filter((id) => {
+    const slot = current(links, id);
+    return (
+      slot?.active && (kind ? slot.events.includes(kind) : slot.pending.length)
+    );
+  });
   await Promise.allSettled(
-    Object.keys(push)
-      .filter(
-        (id) =>
-          provider(id) &&
-          push[id].active &&
-          (kind ? push[id].events.includes(kind) : push[id].pending.length),
-      )
-      .map((id) => transmit(id, kind ? [kind] : [], lang)),
+    ids.map((id) => transmit(id, kind ? [kind] : [], lang, postLocal)),
   );
 }
 export async function pruneLogins(papers) {
@@ -215,7 +264,7 @@ export async function revoke() {
       }
     }
     for (const [id, c] of Object.entries(links.push)) {
-      if (!(await enabled(provider(id).origin))) {
+      if (id !== "desktop" && !(await enabled(scope))) {
         c.active = false;
         c.pending = [];
         c.nonce = crypto.randomUUID();

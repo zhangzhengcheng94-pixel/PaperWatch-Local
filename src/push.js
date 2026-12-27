@@ -1,102 +1,67 @@
-import { provider, validKeys, kinds } from "./channels.js";
-const copy = {
-  changed: [
-    "有投稿状态或审稿进度更新。",
-    "Submission or review activity changed.",
-  ],
-  paused: ["有查询暂停，需要核对。", "A check paused. Please review."],
-  due: ["有返修期限需要核对。", "Check your revision deadlines."],
-  test: ["测试通知，已连接此设备。", "Test notification for this device."],
-};
-export function payload(id, keys, events, lang) {
-  if (!validKeys(id, keys)) throw new Error("key");
-  const title = "PaperWatch Local";
-  const [a, b] = keys;
-  // Only allow fixed strings, never the record, URL, site, username or ID.
-  const allowed =
+import { endpoint, validKey, kinds } from "./channels.js";
+const encoder = new TextEncoder();
+const encode = (bytes) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+// Only signed, enumerated events cross the loopback boundary. Never send
+// the pairing key, journal names, manuscript IDs, URLs or deadlines.
+export async function localRequest(id, key, events, lang, operation = "post") {
+  if (
+    !validKey(key) ||
+    !["phone", "wechat"].includes(id) ||
+    !["post", "probe"].includes(operation)
+  )
+    throw new Error("invalid");
+  const accepted =
     events.length === 1 && events[0] === "test"
       ? ["test"]
-      : kinds.filter((e) => events.includes(e));
-  if (!allowed.length) throw new Error("event");
-  const message = allowed.map((e) => copy[e][lang === "zh" ? 0 : 1]).join(" ");
-  const url = provider(id).origin;
-  const form = (path, values) => ({
-    url: url + path,
-    body: new URLSearchParams(values),
-    headers: {},
+      : kinds.filter((k) => events.includes(k));
+  if (operation === "post" && !accepted.length) throw new Error("event");
+  const body = JSON.stringify({
+    operation,
+    channel: id,
+    events: operation === "probe" ? [] : accepted,
+    lang: lang === "zh" ? "zh" : "en",
+    at: Date.now(),
+    nonce: crypto.randomUUID(),
   });
-  const json = (path, values, extra = {}) => ({
-    url: url + path,
-    body: JSON.stringify(values),
-    headers: { "Content-Type": "application/json", ...extra },
-  });
-  switch (id) {
-    case "server":
-      return form("/" + a + ".send", { title, desp: message });
-    case "plus":
-      return json("/send", {
-        token: a,
-        title,
-        content: message,
-        template: "txt",
-        channel: "wechat",
-      });
-    case "bark":
-      return json("/push", {
-        device_key: a,
-        title,
-        body: message,
-        group: "PaperWatch",
-      });
-    case "ntfy":
-      return json(
-        "/",
-        { topic: a, title, message },
-        b ? { Authorization: "Bearer " + b } : {},
-      );
-    case "pushover":
-      return form("/1/messages.json", { token: a, user: b, title, message });
-  }
+  const signingKey = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(key),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = encode(
+    await crypto.subtle.sign("HMAC", signingKey, encoder.encode(body)),
+  );
+  return {
+    body,
+    headers: { "Content-Type": "application/json", "X-PaperWatch": signature },
+  };
 }
-export function accepted(id, reply) {
-  if (!reply || typeof reply !== "object") return false;
-  switch (id) {
-    case "server":
-      return (
-        reply.code === 0 &&
-        (reply.data?.errno === undefined || reply.data.errno === 0)
-      );
-    case "bark":
-    case "plus":
-      return reply.code === 200;
-    case "ntfy":
-      return (
-        reply.event === "message" && typeof reply.id === "string" && !!reply.id
-      );
-    case "pushover":
-      return reply.status === 1;
-    default:
-      return false;
-  }
-}
-export async function deliver(id, keys, events, lang) {
+export async function deliver(id, key, events, lang, operation = "post") {
   try {
-    const { url, body, headers } = payload(id, keys, events, lang);
-    const response = await fetch(url, {
+    const options = await localRequest(id, key, events, lang, operation);
+    const response = await fetch(endpoint + "/v1/event", {
+      ...options,
       method: "POST",
       credentials: "omit",
       redirect: "error",
       cache: "no-store",
       referrerPolicy: "no-referrer",
-      headers,
-      body,
-      signal: AbortSignal.timeout(9000),
+      signal: AbortSignal.timeout(12000),
     });
+    if (response.status === 401) return "badPair";
     if (response.status === 429) return "limit";
-    if (!response.ok || Number(response.headers.get("content-length")) > 65536)
+    if (Number(response.headers.get("content-length")) > 4096)
       return "rejected";
     const reply = await response.json().catch(() => null);
-    return accepted(id, reply) ? "sent" : "rejected";
+    if (!response.ok)
+      return reply?.code === "notReady" ? "notReady" : "rejected";
+    return reply?.ok === true && reply?.channel === id ? "sent" : "rejected";
   } catch {
     return "network";
   }

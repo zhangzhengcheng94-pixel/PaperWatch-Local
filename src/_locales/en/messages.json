@@ -1,7 +1,7 @@
 {
   "app": { "message": "PaperWatch Local · Journal tracker" },
   "desc": {
-    "message": "Track journal submission status and revision deadlines. Optional sign-in, WeChat and mobile alerts."
+    "message": "Track submissions and deadlines with local alerts, optional sign-in, phone pairing and your own WeChat service account."
   },
   "open": { "message": "PaperWatch · Check this page and open your dashboard" }
 }

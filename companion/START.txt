@@ -1,0 +1,26 @@
+PaperWatch Companion 1.5.0 · 选装的提醒配套程序
+
+只用浏览器扩展和电脑通知时不用安装。手机直连和微信均默认关闭。
+在自己的电脑解压本包，安装 Node.js 22 或更新版本，不用安装 npm 依赖。
+
+手机直连
+1. 在可信家庭或个人私网中让手机和电脑接入同一网络。双击 Start-Mac.command 或 Start-Windows.cmd，按提示输入 y。也可在本文件夹中运行 node start.mjs --lan 。如有多个内网地址，将环境变量 PAPERWATCH_LAN 设为要使用的电脑私网 IPv4 地址后再启动。
+2. 在手机浏览器中打开程序显示的局域网网址，输入 10 位一次性配对码。10 分钟内有效，最多尝试 6 次。一次仅连接一个手机浏览器。
+3. 电脑扩展打开「提醒与登录 → 提醒中心 → PaperWatch 手机端」。将电脑端显示的 pw1_ 开头的配对密钥只粘贴到本机扩展，选择提醒类型，点「保存并开启」，按提示允许访问本机。点「发送测试」并在手机上核对。
+4. 保持电脑唤醒、浏览器和配套程序运行。手机页面前台约 4 秒刷新一次。锁屏、关闭页面时不会弹出系统通知。本次连接最近 50 条通用提醒暂存在电脑内存，配对仍有效时可回看。手机端解除配对或配套程序重启会清空手机记录。重新启动程序后用新的一次性码配对。电脑密钥保持不变，除非轮换。
+5. 按 Ctrl+C 停止。需要更换电脑配对密钥时，先停止，再加 --rotate 参数启动，重新在扩展中保存新密钥。
+
+连接安全
+电脑扩展只连本机 127.0.0.1:17683。手机页面只在 --lan 模式下开放指定私网地址的 17684 端口。默认局域网连接是明文 HTTP。仅在可信个人网络使用，不可映射到公网，不在校园、单位共享网或公共 Wi-Fi 上明文配对。可设置 PAPERWATCH_TLS_CERT 及 PAPERWATCH_TLS_KEY，分别指向自有证书链及私钥文件，另可设置 PAPERWATCH_TLS_HOST 指向解析至本机的证书域名。使用手机信任的证书并核对地址。不要忽略证书警告。
+扩展仅传通用事件、时间、语言及必要的校验信息。手机页面保存本次访问凭据和语言。请勿公开密钥、配对码、配置或终端截图。
+
+可选微信
+没有自己的微信服务号或不确定接口权限时保持关闭。仅用微信时，运行 node start.mjs，无需打开手机访问。只在腾讯允许的场景中使用自己管理的服务号和模板。
+首次启动后按屏幕所示路径找到 wechat.json，停止程序再编辑。核实模板消息权限、接收人授权及公众号后台的 IP 设置。只在该本机文件填写 appId、appSecret、接收人的 openId、templateId，并按实际模板调整 fields。示例字段名须替换为本号模板中的字段名，值 event 为通用提醒，time 为本机时间，app 为 PaperWatch，至少需要一个 event。确认后把 enabled 改为 true 并重启。扩展内选择「微信 · 自有服务号」，填本机配对密钥并保存，发送测试后亲自核对微信消息。接口受理并不保证送达。
+密钥与微信配置保存在本机用户目录 PaperWatch-Companion 的 extension.key 和 wechat.json，文件为明文，须保护操作系统账户与文件访问权限。可用 PAPERWATCH_DATA 指定专用私有目录。不要上传至 GitHub、网盘或聊天窗口。配置后仅由配套程序直连 api.weixin.qq.com。关闭微信时在扩展里停用，将本机文件的 enabled 改为 false 后重启。
+
+English
+Desktop notifications work without this package. For mobile, use Node.js 22+ on your computer and run node start.mjs --lan on a trusted private network. Open the printed address on your phone and enter the single-use 10-digit code within 10 minutes. Paste the separate pw1_ key only into PaperWatch Mobile in the local browser extension. Save, enable and verify a test alert. Keep the computer awake and the companion and browser running. The phone page refreshes in the foreground only. There is no lock-screen push. Restarting the companion resets the phone feed and requires pairing again.
+HTTP is unencrypted. Never expose these ports to the internet. Use PAPERWATCH_TLS_CERT and PAPERWATCH_TLS_KEY for a trusted certificate, optionally PAPERWATCH_TLS_HOST for its local hostname. For WeChat alone run node start.mjs without --lan. Only configure your own approved account and matching template in the private wechat.json file printed on startup. Keep these plaintext files private. Stop with Ctrl+C.
+
+https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/blob/v1.5.0/docs/connections.md

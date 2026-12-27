@@ -232,7 +232,7 @@ function linkHealth(links) {
     ? tx("自动登录已锁定，请核对。", "Sign-in locked. Review settings.")
     : failed.length
       ? tx("推送异常 · ", "Delivery failed · ") +
-        failed.map((c) => c.name).join(", ")
+        failed.map((c) => tx(...c.name)).join(", ")
       : "";
 }
 function render() {

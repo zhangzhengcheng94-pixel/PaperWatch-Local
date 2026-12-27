@@ -247,9 +247,7 @@ test("The distribution has no fixed host grants, cookie access, or remote script
       .split(";")
       .map((v) => v.trim())
       .filter((s) => s.startsWith("connect-src")),
-    [
-      "connect-src https://sctapi.ftqq.com https://www.pushplus.plus https://api.day.app https://ntfy.sh https://api.pushover.net",
-    ],
+    ["connect-src http://127.0.0.1:17683"],
   );
   for (const file of [
     "model",
