@@ -64,6 +64,7 @@ export function readPage(columns = [], rules = {}) {
       /^(?:(?:manuscript|article|submission|paper) (?:id|number)|稿件编号|稿号)\s*:\s*/i,
       "",
     );
+    if (rules.hashID && /^#\s*\d+$/.test(id)) id = id.replace(/^#\s*/, "");
     status = clean(status).replace(
       /^(?:current status|status|状态|当前状态)\s*:\s*/i,
       "",

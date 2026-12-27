@@ -80,6 +80,46 @@ export function normalize(s) {
 export function stage(s, url = "") {
   s = normalize(s);
   const platform = portalFor(url)?.key;
+  if (platform === "ojs") {
+    if (/^(?:review|评审|审稿)$/i.test(s)) return "review";
+    if (/^(copyediting|production|编校|制作)$/i.test(s)) return "proof";
+    if (/^(submission|投稿)$/i.test(s)) return "submitted";
+  }
+  if (
+    [
+      "papercept",
+      "ifac",
+      "edas",
+      "tcct",
+      "hotcrp",
+      "openconf",
+      "conftool",
+      "oxford",
+      "softconf",
+      "epapers",
+      "exordo",
+      "fourwaves",
+      "morressier",
+      "coms",
+      "confcomm",
+    ].includes(platform)
+  ) {
+    if (
+      /^(?:in evaluation|being reviewed|in reviewing|评审中|正在评审)$/i.test(s)
+    )
+      return "review";
+    if (
+      /^(?:awaiting notification|awaiting final decision|待公布结果)$/i.test(s)
+    )
+      return "decision";
+    if (
+      /^(?:accepted for (?:oral|poster)(?: presentation)?|accept \((?:poster|oral)\)|口头报告录用|墙报录用)$/i.test(
+        s,
+      )
+    )
+      return "accepted";
+    if (/^(?:not accepted|not selected|未录用)$/i.test(s)) return "rejected";
+  }
   if (platform === "frontiers") {
     if (/^initial validation$/i.test(s)) return "screening";
     if (/^editorial assignment$/i.test(s)) return "editor";
@@ -99,7 +139,25 @@ export function stage(s, url = "") {
     )
   )
     return "other";
-  if (platform === "em") {
+  if (["arxiv", "biorxiv", "square", "preprints", "osf"].includes(platform)) {
+    if (/^(posted|announced|publicly available)$/i.test(s)) return "closed";
+    if (
+      /^(pending moderation|in moderation|screening|under screening|in screening)$/i.test(
+        s,
+      )
+    )
+      return "screening";
+    // Moderation approval is not an editorial decision.
+    if (/^(accepted|approved|rejected|declined|on hold|pending)$/i.test(s))
+      return "other";
+  }
+  if (platform === "sciencesconf") {
+    if (/^en relecture$/i.test(s)) return "review";
+    if (/^déposé[e]?$/i.test(s)) return "submitted";
+    if (/^accepté[e]?$/i.test(s)) return "accepted";
+    if (/^refusé[e]?$/i.test(s)) return "rejected";
+  }
+  if (platform === "em" || platform === "emsubmit") {
     if (/^completed\s*[-–]\s*accept(?:ed)?$/i.test(s)) return "accepted";
     if (/^completed\s*[-–]\s*reject(?:ed)?$/i.test(s)) return "rejected";
     if (/^submission transferred$/i.test(s)) return "closed";

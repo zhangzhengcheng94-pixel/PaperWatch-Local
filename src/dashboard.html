@@ -42,6 +42,7 @@
           aria-expanded="false"
         ></button>
         <button id="export" data-msg="export"></button>
+        <button id="connections" data-msg="connections"></button>
         <button id="dataTools" data-msg="dataTools"></button>
         <span class="spacer"></span>
         <button id="batch" data-msg="batch"></button>
@@ -87,7 +88,7 @@
       </section>
       <div id="papers"></div>
       <footer>
-        <b>PaperWatch Local 1.3</b><span data-msg="footer"></span
+        <b>PaperWatch Local 1.4</b><span data-msg="footer"></span
         ><button id="test" data-msg="test"></button>
       </footer>
     </main>
@@ -192,12 +193,30 @@
         ><button class="primary" id="dataRun"></button>
       </div>
     </dialog>
+    <dialog id="linkDialog" aria-labelledby="linkTitle">
+      <div class="between">
+        <h2 id="linkTitle" data-msg="connections"></h2>
+        <button class="close">×</button>
+      </div>
+      <div class="linkRow">
+        <button id="tabPush" data-msg="pushTab"></button>
+        <button id="tabLogin" data-msg="autoLogin"></button>
+      </div>
+      <p role="status" id="linkStatus"></p>
+      <div id="linkContent"></div>
+    </dialog>
     <dialog id="portalDialog">
       <div class="between">
         <h2 data-msg="portals"></h2>
         <button class="close">×</button>
       </div>
       <p data-msg="portalIntro"></p>
+      <div class="linkRow">
+        <input type="search" id="findPortal" /><span
+          id="portalTotal"
+          aria-live="polite"
+        ></span>
+      </div>
       <div id="publisherList"></div>
       <p data-msg="portalEnd"></p>
     </dialog>

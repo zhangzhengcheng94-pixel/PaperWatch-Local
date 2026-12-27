@@ -1,3 +1,5 @@
+import { channels } from "./channels.js";
+import { connections } from "./connection-ui.js";
 import {
   labels,
   stage,
@@ -190,7 +192,10 @@ const fields = [
   "statusHeader",
 ];
 async function sync() {
-  const data = (await chrome.storage.local.get("paperwatch")).paperwatch;
+  const { paperwatch: data, links } = await chrome.storage.local.get([
+    "paperwatch",
+    "links",
+  ]);
   const localPapers = data?.papers || [];
   theme = data?.theme || "system";
   layout = data?.layout || "priority";
@@ -211,7 +216,24 @@ async function sync() {
     $("events").replaceChildren();
   }
   en = (data?.lang || chrome.i18n.getUILanguage().slice(0, 2)) !== "zh";
+  linkHealth(links);
   render();
+}
+function linkHealth(links) {
+  const failed = channels.filter((c) => {
+    const slot = links?.push?.[c.id];
+    return slot?.active && slot.last && slot.last.status !== "sent";
+  });
+  const locked = Object.values(links?.login || {}).some((s) => s.locked);
+  const button = $("connections");
+  button.dataset.target = locked ? "login" : failed[0]?.id || "";
+  button.classList.toggle("linkWarning", !!button.dataset.target);
+  button.title = locked
+    ? tx("自动登录已锁定，请核对。", "Sign-in locked. Review settings.")
+    : failed.length
+      ? tx("推送异常 · ", "Delivery failed · ") +
+        failed.map((c) => c.name).join(", ")
+      : "";
 }
 function render() {
   const list = demo ? examples() : papers;
@@ -252,7 +274,7 @@ function render() {
   $("threshold").value = String(threshold);
   $("threshold").disabled = demo;
   $("test").hidden = demo;
-  $("dataTools").hidden = demo || hidden;
+  $("connections").hidden = $("dataTools").hidden = demo || hidden;
   $("notice").hidden = $("bulk").hidden = demo || hidden;
   $("add").hidden = hidden && !demo;
   $("excerpt").placeholder = tx(
@@ -425,7 +447,9 @@ function renderCapture() {
   if (capture.rows.length > 1)
     box.append(button(t("bulk"), () => openIntake(capture), "primary"));
   if (capture.problem) box.append(node("p", t(capture.problem)));
-  if (capture.unsafe) box.append(node("p", t("unsafe")));
+  if (capture.problem === "login")
+    box.append(button(t("autoLogin"), () => openLinks("login")));
+  else if (capture.unsafe) box.append(node("p", t("unsafe")));
   const seen = new Set();
   for (const r of capture.rows) {
     const k = formatID(r.id);
@@ -733,7 +757,7 @@ function renderPaper(p, index, flags, baseline) {
 function statusContext() {
   return (
     $("url").value ||
-    (fromPage && capture?.origin) ||
+    (fromPage && capture && (contextURL(capture) || capture.origin)) ||
     contextURL(papers.find((p) => p.key === editing) || {})
   );
 }
@@ -848,6 +872,7 @@ function openForm(p, r, notice = null) {
           documentId: r.documentId,
           tabId: capture.tabId,
           origin: capture.origin,
+          portalKey: capture.portalKey,
           at: capture.at,
         }
       : null;
@@ -887,7 +912,8 @@ $("edit").onsubmit = async (e) => {
     $("confirmDecision").focus();
     return;
   }
-  data.sourceOrigin = data.fromPage ? capture?.origin : "";
+  data.sourceOrigin =
+    data.fromPage && capture ? contextURL(capture) || capture.origin : "";
   const values = countNames.map((name) => $(name).value.trim());
   if (!$("reviewFields").hidden && values.some(Boolean)) {
     const sample = counts(values);
@@ -949,20 +975,55 @@ $("add").onclick = () => {
   } else openForm();
 };
 $("lang").onclick = () => send("lang", { lang: en ? "zh" : "en" });
-$("portals").onclick = () => {
-  const box = $("publisherList");
+function listPortals() {
+  const box = $("publisherList"),
+    query = $("findPortal").value.trim().toLowerCase();
   box.replaceChildren();
-  for (const p of portals.filter((p) => p.entry)) {
+  box.scrollTop = 0;
+  const matches = portals.filter((p) =>
+    [p.name, p.publisher, p.key, ...p.hosts, ...p.tips]
+      .join(" ")
+      .toLowerCase()
+      .includes(query),
+  );
+  $("portalTotal").textContent =
+    matches.length + " / " + portals.length + tx(" 项规则", " profiles");
+  for (const p of matches) {
     const row = node("section", "");
     row.append(
-      button(p.publisher + " ↗", () => {
-        if (!demo) chrome.tabs.create({ url: p.entry });
-      }),
+      p.entry
+        ? button((p.publisher || p.name) + " ↗", () => {
+            if (!demo) chrome.tabs.create({ url: p.entry });
+          })
+        : node("b", p.name),
       node("p", p.tips[en ? 1 : 0]),
+      node("small", p.hosts[0] || tx("按站点路径识别", "Path-based")),
     );
     box.append(row);
   }
+  if (!matches.length)
+    box.append(
+      node(
+        "p",
+        tx(
+          "未找到。其他网站可用标准表格或自定义列名。",
+          "No match. Try standard tables or custom headings.",
+        ),
+      ),
+    );
+}
+$("findPortal").oninput = listPortals;
+$("portals").onclick = () => {
+  const input = $("findPortal");
+  input.value = "";
+  input.placeholder = tx(
+    "搜平台、域名或关键词",
+    "Search portals, domains or keywords",
+  );
+  input.setAttribute("aria-label", input.placeholder);
+  listPortals();
   $("portalDialog").showModal();
+  input.focus();
 };
 $("batch").onclick = async () => {
   if (checking || hidden || demo || !papers.some((p) => p.auto)) return;
@@ -1125,7 +1186,10 @@ $("calendarDialog").addEventListener("close", () => {
   exportVersion = "";
 });
 $("download").onclick = async () => {
-  const data = (await chrome.storage.local.get("paperwatch")).paperwatch;
+  const { paperwatch: data, links } = await chrome.storage.local.get([
+    "paperwatch",
+    "links",
+  ]);
   if (demo || hidden || data?.mask || !$("calendarDialog").open) return;
   if (!data || dateSignature(data.papers) !== exportVersion) {
     await sync();
@@ -1178,6 +1242,18 @@ $("layout").onchange = () => {
 };
 $("threshold").onchange = () =>
   send("display", { threshold: Number($("threshold").value) });
+const openLinks = connections({
+  $,
+  node,
+  button,
+  send,
+  tx,
+  t,
+  stamp,
+  getCapture: () => capture,
+  records: () => papers,
+  enabled: () => !hidden && !demo,
+});
 const openIntake = intakeDialog({
   $,
   t,
@@ -1228,6 +1304,7 @@ document
   .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
 chrome.storage.onChanged.addListener((d, area) => {
   if (area === "local" && d.paperwatch) sync();
+  else if (area === "local" && d.links) linkHealth(d.links.newValue);
 });
 $("roundForm").onsubmit = async (e) => {
   e.preventDefault();

@@ -6,11 +6,12 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-// Provide an immutable 1.2.x release ZIP as the first argument. Test only fresh profiles.
+// Provide an immutable earlier release ZIP as the first argument. Test only fresh profiles.
 if (!process.argv[2])
   throw new Error("Pass the previous release ZIP as the first argument");
 const previous = resolve(process.argv[2]);
 const from = new Map([
+  ["ec52f2032abea825111df1ee8498aa96c32bbf4783107bf4260c40397c389c6b", "1.3.0"],
   ["bb46ec5e063274396c747a7b04373c2c64a8ab2615edb0272ec9032ece1e6e49", "1.2.0"],
   ["28dab7865277902fd291225baa2ed9cafa630e52ba2efee70c5c99c2fe9ea12d", "1.2.1"],
 ]).get(createHash("sha256").update(readFileSync(previous)).digest("hex"));
@@ -47,9 +48,11 @@ try {
         reqs.push(r.request().url());
         return r.abort();
       });
-      const sw =
-        c.serviceWorkers()[0] || (await c.waitForEvent("serviceworker"));
-      const id = sw.url().split("/")[2];
+      const id =
+        previousID ||
+        (c.serviceWorkers()[0] || (await c.waitForEvent("serviceworker")))
+          .url()
+          .split("/")[2];
       const p = await c.newPage();
       await p.goto("chrome-extension://" + id + "/dashboard.html");
       await p.waitForFunction(() => document.querySelector("h1").innerText);
@@ -57,6 +60,16 @@ try {
         await p.evaluate(() => chrome.runtime.getManifest().version),
         version,
       );
+      if (version === target)
+        await p.waitForFunction(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          return (
+            registration?.active?.scriptURL ===
+              chrome.runtime.getURL(
+                chrome.runtime.getManifest().background.service_worker,
+              ) && registration.active.state === "activated"
+          );
+        });
       const read = () =>
         p.evaluate(
           async () =>
@@ -80,7 +93,7 @@ try {
         assert.equal(snapshot.length, 1);
         console.log("Old extension created a complete fictional record");
       } else {
-        assert.equal(id, previousID);
+        assert.equal(await p.evaluate(() => chrome.runtime.id), previousID);
         const fresh = await read();
         assert.deepEqual(fresh, snapshot);
         await p.getByText("Fictional alias", { exact: true }).waitFor();
@@ -90,12 +103,23 @@ try {
         assert.equal(await p.locator("#stats").isVisible(), true);
         assert.equal(await p.locator("#export").isVisible(), true);
         assert.equal(await p.isVisible("#dataTools"), true);
+        assert.equal(await p.isVisible("#connections"), true);
+        assert.deepEqual(
+          await p.evaluate(() =>
+            chrome.runtime.sendMessage({ op: "connections", action: "list" }),
+          ),
+          { push: {}, login: {} },
+        );
+        assert.deepEqual(
+          (await p.evaluate(() => chrome.permissions.getAll())).origins,
+          [],
+        );
         console.log(
           "PASS",
           from,
           "→",
           target,
-          "Same extension ID, exact stored record, deadline and history, statistics, calendar and new data tools.",
+          "Same extension ID, exact stored record, deadline and history, updated worker, empty connection settings, no host grants.",
         );
       }
     } finally {

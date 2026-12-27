@@ -1,3 +1,4 @@
+import { profiles, byPath } from "./profiles.js";
 // Public author entry points. A click opens the selected site, never a URL from a paper.
 // Field aliases are heuristics and not a contract with a publisher.
 const rex = {
@@ -413,18 +414,27 @@ export const portals = [
       statusLabels: ["Current manuscript stage", "Manuscript disposition"],
     },
   },
+  ...profiles,
 ];
 // A platform name alone can disambiguate a status without retaining a one-use URL.
 export function contextURL(p) {
   if (p.url) return p.url;
   const site = p.portalKey && portals.find((x) => x.key === p.portalKey);
-  return site ? "https://" + site.hosts[0] + "/" : "";
+  if (!site) return "";
+  // Path-only systems have no canonical host. This label is for local
+  // status interpretation only and is never used to navigate.
+  if (!site.hosts.length)
+    return site.key === "ojs"
+      ? "https://example.invalid/authorDashboard/submission/"
+      : "https://example.invalid/Journalx_example/";
+  return "https://" + site.hosts[0] + "/";
 }
 export function portalFor(url) {
-  let host;
+  let host, path;
   try {
     const p = new URL(url);
     if (p.protocol !== "https:") return null;
+    path = p.pathname;
     host = p.hostname.toLowerCase();
   } catch {
     return null;
@@ -441,7 +451,10 @@ export function portalFor(url) {
         len = domain.length;
       }
     }
-  if (!best) return null;
+  if (!best) {
+    const key = byPath(path);
+    return key ? portals.find((p) => p.key === key) : null;
+  }
   if (
     best.key === "wiley" &&
     !host.endsWith(".wiley.com") &&

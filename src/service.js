@@ -1,3 +1,12 @@
+import { inspect } from "./login.js";
+import {
+  configure,
+  notify,
+  attemptLogin,
+  confirmLogin,
+  pruneLogins,
+  revoke,
+} from "./connections.js";
 import { newPapers } from "./intake.js";
 import { planRestore } from "./transfer.js";
 import { portalFor, contextURL } from "./portals.js";
@@ -56,6 +65,8 @@ async function badge(s) {
 }
 async function alertUser(kind) {
   const { lang } = await state();
+  const delivery =
+    kind === "test" ? Promise.resolve() : notify(kind, lang).catch(() => {});
   const msg = {
     changed: [
       "投稿状态或审稿进度有变化，打开看板查看。",
@@ -81,6 +92,8 @@ async function alertUser(kind) {
     return true;
   } catch {
     return false;
+  } finally {
+    await delivery;
   }
 }
 async function initialize() {
@@ -137,7 +150,10 @@ api.action.onClicked.addListener(async (tab) => {
     ? await readTab(tab.id, [], tab.url)
     : { rows: [], problem: "" };
   const url = safeURL(tab.url);
-  if (result.problem === "login") result.rows = [];
+  if (allowed && result.problem === "login") {
+    result.rows = [];
+    result.login = await inspect(tab.id, new URL(tab.url).origin);
+  }
   if (allowed) {
     const current = await api.tabs.get(tab.id).catch(() => null);
     if (!current || current.url !== tab.url)
@@ -156,6 +172,7 @@ api.action.onClicked.addListener(async (tab) => {
       url,
       tabId: tab.id,
       origin: allowed ? new URL(tab.url).origin : "",
+      portalKey: allowed ? portalFor(tab.url)?.key || "" : "",
       unsafe: allowed && !url,
       at: Date.now(),
     },
@@ -163,6 +180,7 @@ api.action.onClicked.addListener(async (tab) => {
   await api.tabs.create({ url: view + "#" + key });
 });
 api.notifications.onClicked.addListener(() => api.tabs.create({ url: view }));
+api.permissions.onRemoved.addListener(() => revoke().catch(() => {}));
 api.runtime.onInstalled.addListener(initialize);
 api.runtime.onStartup.addListener(initialize);
 api.alarms.onAlarm.addListener((a) => {
@@ -212,7 +230,9 @@ async function backgroundPage(url, records) {
   try {
     tab = await api.tabs.create({ url, active: false });
     api.tabs.onActivated.addListener(onActive);
-    let last = [];
+    let last = [],
+      ticket = null,
+      returned = false;
     for (let attempt = 0; attempt < 13; attempt++) {
       await sleep(1100);
       const current = await api.tabs.get(tab.id);
@@ -225,9 +245,46 @@ async function backgroundPage(url, records) {
         continue;
       }
       const reason = pageProblem(current.url, url);
-      if (reason) return { problem: reason };
-      const data = await readGroups(tab.id, groups, url);
-      if (data.problem === "login" || data.problem === "overflow") return data;
+      const data = reason
+        ? { problem: reason, rows: [] }
+        : await readGroups(tab.id, groups, url);
+      if (data.problem === "login" || data.problem === "redirect") {
+        if (!ticket) {
+          ticket = await attemptLogin(
+            tab.id,
+            current.url,
+            url,
+            () => focus,
+          ).catch(() => null);
+          if (ticket) {
+            last = [];
+            continue;
+          }
+        } else if (
+          !returned &&
+          reason === "redirect" &&
+          safeURL(current.url) &&
+          new URL(current.url).origin === ticket.origin
+        ) {
+          // A successful sign-in can land at the portal home. Return to the
+          // exact approved read-only list once; never follow an action link.
+          const landing = await readTab(tab.id, [], current.url);
+          const check = await api.tabs.get(tab.id);
+          if (
+            !focus &&
+            !check.active &&
+            check.url === current.url &&
+            ["layout", ""].includes(landing.problem)
+          ) {
+            returned = true;
+            await api.tabs.update(tab.id, { url });
+            last = [];
+            continue;
+          }
+        }
+        return data;
+      }
+      if (data.problem === "overflow") return data;
       if (data.problem === "permission" && !(await authorized(url)))
         return data;
       if (data.problem === "permission") data.problem = "loading";
@@ -242,7 +299,14 @@ async function backgroundPage(url, records) {
       }
       const answers = ids.map((id) => readingSignature(data.rows, id));
       const stable = ids.filter((_, i) => answers[i] && last[i] === answers[i]);
-      if (!data.problem && stable.length === ids.length) return data;
+      if (!data.problem && stable.length === ids.length) {
+        if (
+          ticket &&
+          ids.every((id) => stage(matching(data.rows, id), url) !== "other")
+        )
+          await confirmLogin(ticket);
+        return data;
+      }
       if (attempt === 12)
         return data.problem
           ? data
@@ -352,7 +416,11 @@ const liveKey = (key) => "live:" + key;
 async function readBound(binding) {
   try {
     const { tabId, documentId, entry, origin } = binding;
-    const rules = { ...portalFor(origin)?.rules, bound: entry, origin };
+    const rules = {
+      ...portalFor(contextURL(binding) || origin)?.rules,
+      bound: entry,
+      origin,
+    };
     const frames = await api.scripting.executeScript({
       target: { tabId, documentIds: [documentId] },
       func: readPage,
@@ -444,6 +512,7 @@ async function tick() {
       ),
     ];
   });
+  await notify(null, (await state()).lang).catch(() => {});
   if (deadline) await alertUser("due");
   // Limit simultaneous background visits and coalesce papers on the same page.
   await Promise.allSettled([observe(), batch(due.slice(0, 6))]);
@@ -485,7 +554,7 @@ async function save(input) {
         b.origin !== "https://track.authorhub.elsevier.com") ||
       Date.now() - b.at > 600000 ||
       formatID(b.id) !== formatID(id) ||
-      finished(stage(input.status, b.origin)) ||
+      finished(stage(input.status, contextURL(b) || b.origin)) ||
       (url && new URL(url).origin !== b.origin)
     )
       return "liveEnded";
@@ -494,6 +563,7 @@ async function save(input) {
       documentId: b.documentId,
       entry: b.entry,
       origin: b.origin,
+      portalKey: portalFor(contextURL(b) || b.origin)?.key || "",
       id,
     };
     const observed = await readBound(live);
@@ -544,7 +614,7 @@ async function save(input) {
       interval = [2, 6, 12, 24].includes(input.interval) ? input.interval : 6;
     if (input.fromPage && !url && input.sourceOrigin)
       p.portalKey = portalFor(input.sourceOrigin)?.key || "";
-    if (live) p.portalKey = portalFor(live.origin)?.key || "";
+    if (live) p.portalKey = live.portalKey;
     else if (url) p.portalKey = portalFor(url)?.key || "";
     const previous = p.history.at(-1)?.text;
     const changed = previous !== normalize(input.status);
@@ -619,6 +689,8 @@ async function save(input) {
       return { remove: previousOrigin };
     return "saved";
   });
+  if (input.key && (result === "saved" || result?.remove))
+    await pruneLogins((await state()).papers);
   if (result?.remove) {
     await api.permissions.remove({ origins: [result.remove] }).catch(() => {});
     return "saved";
@@ -626,6 +698,7 @@ async function save(input) {
   return result;
 }
 async function route(m) {
+  if (m.op === "connections") return configure(m, await state());
   if (m.op === "intake")
     return mutate((s) => {
       const additions = newPapers(s.papers, m.records);
@@ -730,6 +803,7 @@ async function route(m) {
         p.deadlineAlert = false;
       }
     });
+    if (m.op === "remove") await pruneLogins((await state()).papers);
     if (origin)
       await api.permissions.remove({ origins: [origin] }).catch(() => {});
     return "saved";

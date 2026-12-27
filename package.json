@@ -1,12 +1,12 @@
 {
   "name": "paperwatch-local",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "private": true,
   "license": "MIT",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "test:ui": "node test/browser.mjs && node test/desk.mjs && node test/workflow.mjs && node test/portals.mjs"
+    "test:ui": "node test/browser.mjs && node test/desk.mjs && node test/workflow.mjs && node test/profiles.mjs && node test/connections.mjs && node test/portals.mjs"
   },
   "devDependencies": {
     "playwright": "1.60.0"

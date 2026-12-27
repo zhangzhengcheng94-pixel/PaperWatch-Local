@@ -1309,3 +1309,116 @@ article .source {
     display: none;
   }
 }
+#publisherList {
+  max-height: 48vh;
+  overflow: auto;
+  margin-block: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#publisherList section,
+#linkContent {
+  overflow-wrap: anywhere;
+}
+#findPortal {
+  flex: 1;
+  min-width: 0;
+}
+#linkDialog {
+  width: min(540px, 95vw);
+}
+#linkDialog h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.linkRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.linkRow label,
+label.linkRow {
+  margin: 0;
+  cursor: pointer;
+  font-size: 14px;
+  gap: 5px;
+}
+#linkDialog .between + .linkRow {
+  margin: 14px 0 16px;
+  border-radius: 12px;
+  padding: 4px;
+  background: var(--soft);
+  gap: 4px;
+}
+#linkDialog button[aria-pressed] {
+  flex: 1 1 135px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--gray);
+}
+#linkDialog button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--accent);
+  border-color: var(--border);
+  font-weight: 650;
+}
+#linkContent,
+.linkBox {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#linkContent :is(select, input[type="time"]) {
+  max-width: 100%;
+  min-width: 0;
+}
+#linkContent .linkRow {
+  row-gap: 6px;
+}
+#linkContent select {
+  width: 100%;
+  font-weight: 600;
+}
+#linkContent :is(p, small) {
+  margin: 0;
+  color: var(--gray);
+  font-size: 13px;
+}
+#linkStatus:empty {
+  display: none;
+}
+.linkBox,
+#linkStatus {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+#linkStatus.good {
+  background: var(--tint);
+  color: var(--mint);
+}
+#linkStatus.bad {
+  color: var(--warm);
+}
+@media (max-width: 620px) {
+  #publisherList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+#linkContent .providerHelp {
+  text-align: left;
+  justify-self: start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--blue);
+  font-size: 13px;
+}
+#connections.linkWarning::after {
+  content: " !";
+  color: var(--warm);
+  font-weight: bold;
+}
+#connections.linkWarning {
+  border-color: var(--warm);
+}

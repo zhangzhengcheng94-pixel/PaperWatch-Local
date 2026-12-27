@@ -29,7 +29,7 @@ function paper(events, fields = {}) {
   };
 }
 test("Publisher domain boundaries, shared portals and local status interpretation", () => {
-  assert.equal(portals.filter((p) => p.entry).length, 17);
+  assert.equal(portals.filter((p) => p.entry).length, 49);
   for (const d of portals)
     for (const host of d.hosts) {
       assert.equal(portalFor("https://" + host + "/author")?.key, d.key);

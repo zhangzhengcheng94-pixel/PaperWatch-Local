@@ -1,3 +1,4 @@
+import { contextURL } from "./portals.js";
 import { sheet, inspectRows } from "./intake.js";
 import { formatID, matching, dateKey } from "./model.js";
 import { readCounts } from "./reviews.js";
@@ -39,7 +40,7 @@ export function intakeDialog({
           journal: journal.value,
           submitted: submitted.value,
           url: $("keepURL").checked ? original.url : "",
-          origin: original.origin,
+          origin: contextURL(original) || original.origin,
           fromPage: true,
         });
       });

@@ -8,7 +8,8 @@ src = root / 'src'
 manifest = json.loads((src / 'manifest.json').read_text('utf8'))
 assert not manifest.get('host_permissions') and not manifest.get('content_scripts')
 runtime = [
-    'dashboard.html', 'dashboard.js', 'model.js', 'service.js', 'style.css',
+    'channels.js','login.js','push.js','vault.js','connection-ui.js','connections.js','profiles.js',
+    'background.js', 'dashboard.html', 'dashboard.js', 'model.js', 'service.js', 'style.css',
     'agenda.js', 'reviews.js', 'intake.js', 'intake-dialog.js', 'transfer.js', 'data-dialog.js',
     'extract.js', 'notice.js', 'portals.js', 'insights.js', 'manifest.json', 'words.js', '_locales/en/messages.json',
     '_locales/zh_CN/messages.json', *manifest['icons'].values()

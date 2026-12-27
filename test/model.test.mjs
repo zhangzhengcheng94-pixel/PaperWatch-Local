@@ -242,7 +242,15 @@ test("The distribution has no fixed host grants, cookie access, or remote script
   ]);
   assert.equal(m.host_permissions, undefined);
   assert.equal(m.content_scripts, undefined);
-  assert.match(m.content_security_policy.extension_pages, /connect-src 'none'/);
+  assert.deepEqual(
+    m.content_security_policy.extension_pages
+      .split(";")
+      .map((v) => v.trim())
+      .filter((s) => s.startsWith("connect-src")),
+    [
+      "connect-src https://sctapi.ftqq.com https://www.pushplus.plus https://api.day.app https://ntfy.sh https://api.pushover.net",
+    ],
+  );
   for (const file of [
     "model",
     "service",

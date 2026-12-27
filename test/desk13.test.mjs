@@ -304,12 +304,13 @@ test("restore never overwrites existing histories, including revised manuscript 
   );
   assert.throws(() => planRestore([], [{ ...p, key: "no" }]));
 });
-test("new components keep the same local-only runtime boundary", () => {
+test("only the optional push transport uses fetch", () => {
   for (const f of readdirSync("src").filter((f) => f.endsWith(".js"))) {
     const source = readFileSync("src/" + f, "utf8");
+    if (f !== "push.js") assert.doesNotMatch(source, /\bfetch\s*\(/, f);
     assert.doesNotMatch(
       source,
-      /\bfetch\s*\(|WebSocket|XMLHttpRequest|sendBeacon|\.storage\.sync|\.cookies\b|\.innerHTML\b/,
+      /WebSocket|XMLHttpRequest|sendBeacon|\.storage\.sync|\.cookies\b|\.innerHTML\b/,
       f,
     );
   }

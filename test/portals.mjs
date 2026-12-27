@@ -162,7 +162,150 @@ const cases = [
     "Under Review",
     table("MS #", "Current manuscript stage"),
   ],
+  // Layout samples below use independently specified headings and hosts.
+  ...[
+    [
+      "submit.editorialmanager.com",
+      "emsubmit",
+      "Submission reference ID",
+      "Current step",
+    ],
+    ["ras.papercept.net", "papercept", "Paper", "Status of paper"],
+    ["ifac-sms.org", "ifac", "Contribution no.", "Contribution status"],
+    ["confcomm.ieee-eds.org", "confcomm", "Digest ID", "Digest status"],
+    ["cms.amss.ac.cn", "tcct", "论文序号", "论文状态", "外审中"],
+    [
+      "demo.editorialsystem.com",
+      "editorialsystem",
+      "Manuscript identifier",
+      "Editorial process",
+    ],
+    ["prism.optica.org", "optica", "Tracking #", "Current milestone"],
+    ["www.dovepress.com", "dove", "Article ID No.", "Current progress"],
+    ["authorhub.spie.org", "spie", "Paper code", "Paper progress"],
+    ["www.the-jci.org", "jci", "JCI ID", "Manuscript progress"],
+    [
+      "www.indersciencesubmissions.com",
+      "inderscience",
+      "Article ref. no.",
+      "Progress of article",
+    ],
+    ["nestor.aanda.org", "nestor", "A&A reference", "Refereeing status"],
+    ["review.ieice.org", "ieice", "Receipt No.", "Refereeing status"],
+    [
+      "editflow.org",
+      "ams",
+      "Article identifier",
+      "Production stage",
+      "In Production",
+    ],
+    ["simax.siam.org", "siam", "MS #", "Editorial disposition"],
+    [
+      "gbc-submit.agu.org",
+      "agu",
+      "MS tracking #",
+      "Current stage of manuscript",
+    ],
+    ["www.medsci.org", "ivyspring", "Manuscript ID No.", "Processing state"],
+    [
+      "ojs.example.org",
+      "ojs",
+      "ID",
+      "Current workflow stage",
+      "With Editor",
+      "/index.php/example/authorDashboard/submission/37",
+    ],
+    [
+      "classic.example.org",
+      "journalxclassic",
+      "稿件登记号",
+      "处理环节",
+      "编辑初审",
+      "/Journalx_demo/author",
+    ],
+    ["demo.hotcrp.com", "hotcrp", "#", "Outcome"],
+    ["www.openconf.com", "openconf", "Submission #", "Decision status"],
+    ["edas.info", "edas", "EDAS ID", "Review result"],
+    ["www.conftool.com", "conftool", "Contribution number", "Result of review"],
+    ["sample.exordo.com", "exordo", "Abstract number", "Review outcome"],
+    [
+      "example.sciencesconf.org",
+      "sciencesconf",
+      "Identifiant",
+      "Statut",
+      "En relecture",
+    ],
+    ["www.softconf.com", "softconf", "Paper tracking number", "Final decision"],
+    ["www.epapers.org", "epapers", "Paper tracking ID", "Acceptance decision"],
+    [
+      "app.oxfordabstracts.com",
+      "oxford",
+      "Abstract reference",
+      "Abstract decision",
+    ],
+    ["event.fourwaves.com", "fourwaves", "Abstract #", "Evaluation status"],
+    [
+      "www.morressier.com",
+      "morressier",
+      "Abstract reference",
+      "Contribution status",
+    ],
+    ["conference-service.com", "coms", "Abstract no.", "Review result"],
+    [
+      "scholasticahq.com",
+      "scholastica",
+      "Article identifier",
+      "Review progress",
+    ],
+    ["www.manuscriptmanager.net", "manager", "Manuscript code", "Review state"],
+    ["editorialexpress.com", "express", "Paper ref.", "Paper disposition"],
+    [
+      "www.editorialpark.com",
+      "park",
+      "Submission tracking ID",
+      "Review progress",
+    ],
+    ["f1000research.com", "f1000", "Article version ID", "Peer review state"],
+    ["arxiv.org", "arxiv", "Temporary ID", "Processing state", "Screening"],
+    [
+      "submit.biorxiv.org",
+      "biorxiv",
+      "MS #",
+      "Manuscript state",
+      "In Screening",
+    ],
+    [
+      "www.researchsquare.com",
+      "square",
+      "Tracking reference",
+      "Preprint progress",
+      "Under Screening",
+    ],
+    [
+      "www.preprints.org",
+      "preprints",
+      "Preprint code",
+      "Preprint stage",
+      "In Screening",
+    ],
+    [
+      "osf.io",
+      "osf",
+      "Preprint identifier",
+      "Moderation status",
+      "Pending moderation",
+    ],
+  ].map(([host, key, id, label, status = "Under Review", path = "/author"]) => [
+    host,
+    key,
+    status,
+    table(id, label),
+    path,
+  ]),
 ];
+const address = (host) =>
+  "https://" + host + (cases.find((c) => c[0] === host)[4] || "/author");
+assert.equal(cases.length, 62);
 const domains = cases.map((c) => c[0]);
 const hits = [],
   unexpected = [],
@@ -201,7 +344,7 @@ try {
     (req, res) => {
       const host = req.headers.host;
       const fixture = cases.find((c) => c[0] === host);
-      if (!fixture || req.url !== "/author") {
+      if (!fixture || req.url !== (fixture[4] || "/author")) {
         res.writeHead(404);
         res.end();
         return;
@@ -266,7 +409,7 @@ try {
   context.setDefaultTimeout(9000);
   await context.route(/^https?:/, (r) => {
     const u = new URL(r.request().url());
-    if (domains.includes(u.hostname) && u.pathname === "/author")
+    if (domains.includes(u.hostname) && u.href === address(u.hostname))
       return r.continue();
     if (!u.pathname.endsWith("/favicon.ico")) unexpected.push(u.hostname);
     return r.abort();
@@ -279,7 +422,7 @@ try {
   await dashboard.goto(new URL("dashboard.html", worker.url()).href);
   await dashboard.waitForFunction(() => document.querySelector("h1").innerText);
   for (const [host, provider] of cases) {
-    const url = "https://" + host + "/author";
+    const url = address(host);
     assert.equal(portalFor(url).key, provider);
     const data = {
       journal: "Example " + provider,
@@ -346,7 +489,7 @@ try {
   const first = await complete(2);
   assert.deepEqual(hits.slice().sort(), domains.slice().sort());
   for (const [host, , status] of cases) {
-    const p = first.find((p) => p.url === "https://" + host + "/author");
+    const p = first.find((p) => p.url === address(host));
     assert.equal(p.problem, "", host + " " + p.problem);
     assert.equal(p.history.at(-1).text, status, host);
     assert.equal(p.history.at(-1).by, "page");
@@ -357,7 +500,7 @@ try {
   assert.doesNotMatch(JSON.stringify(first), /Other fields|EX-80"/);
   phase = 1;
   await dashboard.click("#batch");
-  const limit = Date.now() + 60000;
+  const limit = Date.now() + 140000;
   while ((await read()).some((p) => p.auto && p.version < 3)) {
     assert.ok(Date.now() < limit, "batch timed out");
     await new Promise((r) => setTimeout(r, 250));
@@ -388,7 +531,7 @@ try {
   assert.deepEqual(unexpected, []);
   assert.deepEqual(errors, []);
   assert.equal(
-    context.pages().filter((p) => p.url().endsWith("/author")).length,
+    context.pages().filter((p) => p.url().startsWith("https://")).length,
     0,
   );
   console.log(

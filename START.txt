@@ -1,4 +1,4 @@
-PaperWatch Local 1.3.0 · 投稿追踪
+PaperWatch Local 1.4.0 · 投稿追踪
 
 简体中文
 
@@ -16,8 +16,13 @@ PaperWatch Local 1.3.0 · 投稿追踪
 9. 点击看板数字查看临期、缺日期、待核对或久未变化的稿件。需要时在「使用说明」调整跟进天数。审稿人数只录入网站明确列出的数字。
 10. 「数据管理」提供加密备份和报告。备份口令请单独保管。恢复只新增，查询网址和授权需要重新设置。Markdown 报告为明文，默认省略期刊、稿号、别名和状态原文。
 
+11. 微信或手机推送默认关闭。在「登录与推送」选择 Server酱 Turbo 或 PushPlus（微信）、Bark（iPhone）、ntfy 或 Pushover（iOS / Android）。按服务商说明绑定手机。在扩展内填自己的密钥，按需选择提醒类型与免打扰时段，保存并授权所选域名，点「发送测试」后在设备确认。公开 ntfy 主题使用随机名称，知道名字的其他人也可能订阅。
+12. 自动登录默认关闭。需先保存作者列表网址。当网站要求重新登录，在同一网站的正常登录页点扩展图标，保持该页打开，在「自动登录」中核对域名和列表，仅在网站允许时绑定账号。同一网站可分别绑定多个列表，每个列表一个账号。登录失败后，同站其他列表也停止尝试。不会主动切换已有登录。使用「立即查询」核对读取结果。已暂停的定时检查需重新开启。
+13. 先复用登录状态。仅支持匹配已绑定表单的同源 HTTPS 登录，失败一次后锁定，请手动登录，检查设置并允许再试。验证码、多因素验证、单点登录请自行完成。可在「登录与推送」中删除设置。失败提示显示在该入口。
+14. 登录与推送密钥由此浏览器配置在本机加密，不进入备份或报告。能控制此配置的人仍可能使用已保存的登录。推送服务接收发送所需的密钥等信息和通用提示，不包含稿号、期刊、标题、投稿网址或具体决定。可选免打扰只对所选推送生效，静默期间同类提醒合并。
+
 仅凭稿号无法查询私有记录。检查暂停时，请核对登录、权限和页面，处理后再启用。各刊页面不同，最终决定以正式通知为准。
-不要填密码、令牌、邀请或审批链接。记录保存在本浏览器配置中，未单独加密。定时查询会直接访问所选网站。
+不要在稿件字段中填密码、令牌、邀请或审批链接。记录保存在本浏览器配置中，未单独加密。定时查询会直接访问所选网站。
 
 English
 
@@ -35,7 +40,12 @@ To upgrade, extract into the original folder and use Reload in your extension ma
 9. Filter the dashboard by upcoming deadlines, missing dates, checks to verify or inactivity. Change the threshold in Guide. Only enter counts explicitly shown by the journal.
 10. Data tools can create an encrypted backup or a readable Markdown report. Keep the backup passphrase separately. Restore adds new papers only. Reconnect sites and re-enable checks. The default report omits journals, IDs, aliases and original status text.
 
+11. Mobile alerts are off by default. In Sign-in & alerts choose ServerChan Turbo or PushPlus for WeChat, Bark for iPhone, or ntfy or Pushover for iOS / Android. Link your device with the provider. Enter your keys in the extension, select events and optional quiet hours, enable and grant access to that host. Send a test and check the device. Use a random name for a public ntfy topic. Anyone who knows the name may subscribe.
+12. Automatic sign-in is off by default. Save your repeatable author list first. When asked to sign in on the same site, click the toolbar icon. Leave that page open. Verify the host and saved list, and bind an account only if the site permits it. Bind each list separately. Failure locks automatic sign-in across that origin. Existing sessions are never switched. Use Check now to compare results. Re-enable paused schedules separately.
+13. Checks try your existing session first. Only matching, same-origin HTTPS forms are supported. A failed attempt locks the binding. Verify manually and allow another attempt. Complete CAPTCHA, MFA and SSO yourself. Use Sign-in & alerts to review errors and delete settings.
+14. Separate local encryption protects credentials and keys. These are excluded from reports and backups. Control of this profile can still allow their use. Push providers receive routing information and generic alerts without IDs, journal names, titles, portal URLs or decisions. Quiet hours apply per channel and combine repeated events.
+
 An ID alone cannot retrieve private records. If checks pause, verify the session, permissions and layout before enabling again. Journal pages vary. Rely on the official decision letter.
-Never enter passwords, tokens, invitation or action links. Records stay in this browser profile without separate encryption. Scheduled checks contact the selected sites directly.
+Keep passwords, tokens, invitations and action links out of record fields. Records stay in this browser profile without separate encryption. Scheduled checks contact the selected sites directly.
 
 https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local

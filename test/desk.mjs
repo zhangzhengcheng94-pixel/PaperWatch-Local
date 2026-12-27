@@ -39,14 +39,54 @@ try {
   assert.equal(await p.locator("#kpis strong").count(), 4);
   assert.equal(await p.isVisible("#batch"), false);
   assert.equal(await p.isVisible("#export"), false);
+  assert.equal(await p.isVisible("#connections"), false);
   if (process.env.DOCS) await p.screenshot({ path: "docs/en.png" });
   await use("zh-Hans");
   if (process.env.DOCS) await p.screenshot({ path: "docs/zh.png" });
   await p.selectOption("#byJournal", "Methods Bulletin");
   assert.equal((await p.locator("#kpis strong").allTextContents())[3], "—");
   await p.click("#add");
+  assert.equal(await p.isVisible("#connections"), true);
+  await p.click("#connections");
+  await p.locator("#pushSave").waitFor();
+  await p.check("#quietEnabled");
+  if (process.env.DOCS14)
+    await p.locator("#linkDialog").screenshot({ path: "../push-zh.png" });
+  await p.fill("#pushKey0", "bad");
+  await p.click("#pushSave");
+  await p.locator("#linkStatus.bad").waitFor();
+  assert.equal(
+    await p.evaluate(() =>
+      chrome.runtime.sendMessage({
+        op: "connections",
+        action: "save",
+        id: "bark",
+        keys: ["fake-test-value"],
+        events: ["due"],
+        hours: null,
+      }),
+    ),
+    "permission",
+  );
+  await p.click("#tabLogin");
+  assert.equal(await p.locator("#bindPassword").count(), 0);
+  await p.keyboard.press("Escape");
+  await p.waitForFunction(
+    () => !document.querySelector("#linkContent").childElementCount,
+  );
+  assert.equal(await p.locator("#linkContent *").count(), 0);
+  assert.deepEqual(
+    (await w.evaluate(() => chrome.permissions.getAll())).origins,
+    [],
+  );
   await p.click("#portals");
-  assert.equal(await p.locator("#publisherList button").count(), 17);
+  assert.equal(await p.locator("#publisherList button").count(), 49);
+  assert.equal(await p.locator("#publisherList section").count(), 63);
+  await p.fill("#findPortal", "hotcrp");
+  assert.equal(await p.locator("#publisherList section").count(), 1);
+  await p.fill("#findPortal", "cbpt.cnki");
+  assert.match(await p.innerText("#publisherList"), /CNKI/);
+  await p.fill("#findPortal", "");
   await p.keyboard.press("Escape");
   const day = (add) => {
     const d = new Date();
@@ -158,6 +198,7 @@ try {
   await p.locator("#mask").filter({ hasText: "Show details" }).waitFor();
   assert.equal(await p.isVisible("#metrics"), false);
   assert.equal(await p.isVisible("#export"), false);
+  assert.equal(await p.isVisible("#connections"), false);
   assert.doesNotMatch(
     await p.innerText("body"),
     /Fictional|Letters|XX-11|Weekly|PW-/,
@@ -176,10 +217,20 @@ try {
       "horizontal overflow at " + width,
     );
   }
+  await p.click("#connections");
+  await p.selectOption("#linkChannel", "ntfy");
+  await p.check("#quietEnabled");
+  assert.equal(
+    await p
+      .locator("#linkDialog")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth),
+    true,
+  );
+  await p.keyboard.press("Escape");
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS bilingual statistics, journal filter, 17 links, calendar selection, anonymous downloads, masking, responsive widths, no external requests",
+    "PASS bilingual statistics, journal filter, 49 links, calendar selection, anonymous downloads, masking, responsive widths, no external requests",
   );
 } finally {
   await c.close();
