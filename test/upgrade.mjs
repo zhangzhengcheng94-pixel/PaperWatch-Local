@@ -6,14 +6,16 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-// Provide the immutable v1.2.0 release ZIP as the first argument. Test only fresh profiles.
+// Provide an immutable 1.2.x release ZIP as the first argument. Test only fresh profiles.
 if (!process.argv[2])
   throw new Error("Pass the previous release ZIP as the first argument");
 const previous = resolve(process.argv[2]);
-assert.equal(
-  createHash("sha256").update(readFileSync(previous)).digest("hex"),
-  "bb46ec5e063274396c747a7b04373c2c64a8ab2615edb0272ec9032ece1e6e49",
-);
+const from = new Map([
+  ["bb46ec5e063274396c747a7b04373c2c64a8ab2615edb0272ec9032ece1e6e49", "1.2.0"],
+  ["28dab7865277902fd291225baa2ed9cafa630e52ba2efee70c5c99c2fe9ea12d", "1.2.1"],
+]).get(createHash("sha256").update(readFileSync(previous)).digest("hex"));
+assert.ok(from);
+const target = JSON.parse(readFileSync("src/manifest.json", "utf8")).version;
 const root = await mkdtemp(join(tmpdir(), "pw-upgrade-")),
   src = join(root, "src"),
   profile = join(root, "profile");
@@ -21,10 +23,10 @@ const reqs = [];
 let previousID, snapshot;
 try {
   await mkdir(src);
-  for (const version of ["1.2.0", "1.2.1"]) {
+  for (const version of [from, target]) {
     execFileSync("unzip", [
       "-oq",
-      version === "1.2.0"
+      version === from
         ? previous
         : resolve("dist/PaperWatch-Local-" + version + ".zip"),
       "-d",
@@ -60,7 +62,7 @@ try {
           async () =>
             (await chrome.storage.local.get("paperwatch")).paperwatch.papers,
         );
-      if (version === "1.2.0") {
+      if (version === from) {
         previousID = id;
         await p.click("#add");
         for (const [field, val] of Object.entries({
@@ -87,8 +89,13 @@ try {
         assert.match(await p.innerText(".more"), /Minor Revision/);
         assert.equal(await p.locator("#stats").isVisible(), true);
         assert.equal(await p.locator("#export").isVisible(), true);
+        assert.equal(await p.isVisible("#dataTools"), true);
         console.log(
-          "PASS 1.2.0 → 1.2.1. Same extension ID, exact stored record, deadline and history, new statistics and calendar.",
+          "PASS",
+          from,
+          "→",
+          target,
+          "Same extension ID, exact stored record, deadline and history, statistics, calendar and new data tools.",
         );
       }
     } finally {

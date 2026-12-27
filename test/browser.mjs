@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { readPage } from "../src/extract.js";
 import { dateKey } from "../src/model.js";
 
+const tracking = "https://track.authorhub.elsevier.com/?uuid=fictional-one-use";
 const url = "https://journal.example.invalid/author";
 const errors = [],
   otherRequests = [];
@@ -35,7 +36,10 @@ const launch = async (src) => {
       ...(port
         ? [
             "--host-resolver-rules=MAP journal.example.invalid 127.0.0.1:" +
-              port,
+              port +
+              ", MAP track.authorhub.elsevier.com 127.0.0.1:" +
+              port +
+              ", MAP * ~NOTFOUND",
             "--ignore-certificate-errors-spki-list=" + testCert,
           ]
         : []),
@@ -45,7 +49,8 @@ const launch = async (src) => {
 
   c.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
   await c.route(/^https?:/, (r) => {
-    if (port && r.request().url() === url) return r.continue();
+    if (port && [url, tracking].includes(r.request().url()))
+      return r.continue();
     if (!r.request().url().endsWith("/favicon.ico"))
       otherRequests.push(r.request().url());
     return r.abort();
@@ -308,7 +313,10 @@ await dashboardTest();
 async function networkTest(src) {
   const mf = join(src, "manifest.json");
   const manifest = JSON.parse(await readFile(mf, "utf8"));
-  manifest.host_permissions = ["https://journal.example.invalid/*"];
+  manifest.host_permissions = [
+    "https://journal.example.invalid/*",
+    "https://track.authorhub.elsevier.com/*",
+  ];
   await writeFile(mf, JSON.stringify(manifest));
   const js = join(src, "service.js");
   const code = await readFile(js, "utf8");
@@ -321,18 +329,21 @@ async function networkTest(src) {
       patched,
   );
   const { c, p, w, view } = await launch(src);
-  async function capture(keepOpen = false) {
+  async function capture(keepOpen = false, target = url) {
     const portal = await c.newPage();
-    await portal.goto(url);
+    await portal.goto(target);
     const opening = c.waitForEvent("page");
     await w.evaluate(async (u) => {
       const tab = (await chrome.tabs.query({})).find((t) => t.url === u);
       await globalThis.testClick(tab);
-    }, url);
+    }, target);
     const page = await opening;
     await page.waitForURL(view + "*");
     await page.waitForSelector("#capture .between button");
-    assert.equal(await page.locator("#capture .between").count(), 3);
+    assert.equal(
+      await page.locator("#capture .between").count(),
+      target === tracking ? 2 : 3,
+    );
     assert.doesNotMatch(
       await page.innerText("#capture"),
       /Do not import|Not stored/,
@@ -527,6 +538,48 @@ async function networkTest(src) {
     console.log(
       "Open-tab observation passed. No reload, SPA navigation detached and no temporary identifiers persisted.",
     );
+    pageHTML =
+      "<main>Manuscript ID: TRK-001<br>Current status: Under Review<br>Review invitations sent: 3+<br>Review invitations accepted: 2<br>Reviews completed: <span id='reports'>0</span></main>";
+    const one = await capture(true, tracking);
+    await one.page
+      .locator("#capture .between")
+      .filter({ hasText: "TRK-001" })
+      .getByRole("button")
+      .click();
+    assert.equal(await one.page.inputValue("#url"), "");
+    assert.equal(await one.page.inputValue("#invitations"), "3+");
+    await one.page.fill("#journal", "Example one-time view");
+    await one.page.fill("#submitted", dateKey());
+    await one.page.check("#live");
+    await one.page.click("#save");
+    await one.page.locator("#editor").waitFor({ state: "hidden" });
+    const before = visits;
+    await one.portal
+      .locator("#reports")
+      .evaluate((el) => (el.textContent = "1"));
+    await runAlarm();
+    const updated = await until(p, (s) =>
+      s.some((x) => x.id === "TRK-001" && x.history[0].reviews?.length === 2),
+    );
+    const item = updated.find((x) => x.id === "TRK-001");
+    assert.deepEqual(item.history[0].reviews[1].values, ["3+", "2", "1"]);
+    assert.equal(item.unread, true);
+    assert.equal(item.history.length, 1);
+    assert.equal(item.auto, false);
+    assert.equal(visits, before);
+    assert.doesNotMatch(
+      JSON.stringify(item),
+      /authorhub|uuid|fictional-one-use/,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(await w.evaluate(() => chrome.storage.session.get(null))),
+      /uuid|fictional-one-use/,
+    );
+    await one.page.close();
+    await one.portal.close();
+    console.log(
+      "PASS private tracking view, live count change with no URL saved or reloaded",
+    );
     console.log(
       "Manual online check, no duplicate notice, terminal state, unknown status, login pause, generic alerts and tab cleanup passed",
     );
@@ -565,8 +618,14 @@ try {
     { key: await readFile(key), cert: await readFile(cert) },
     (req, res) => {
       if (
-        req.url !== "/author" ||
-        req.headers.host !== "journal.example.invalid"
+        !(
+          req.url === "/author" &&
+          req.headers.host === "journal.example.invalid"
+        ) &&
+        !(
+          req.url === "/?uuid=fictional-one-use" &&
+          req.headers.host === "track.authorhub.elsevier.com"
+        )
       ) {
         res.writeHead(404);
         res.end();

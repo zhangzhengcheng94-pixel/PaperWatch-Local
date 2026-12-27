@@ -24,6 +24,14 @@ const make = (row, id, cls) => (s) =>
   '">' +
   s +
   "</span><span>Other fields should never be imported</span></section>";
+const table = (id, stage) => (value) =>
+  "<table><tr><th>" +
+  id +
+  "</th><th>" +
+  stage +
+  "</th></tr><tr><td>EX-800</td><td>" +
+  value +
+  "</td></tr></table>";
 const cases = [
   [
     "www.editorialmanager.com",
@@ -68,6 +76,91 @@ const cases = [
     "mdpi",
     "Pending review",
     make("manuscript", "manuscript_id", "manuscript_status"),
+  ],
+  [
+    "mc.manuscriptcentral.com",
+    "scholarone",
+    "Awaiting AE Assignment",
+    make("manuscriptRow", "msid", "statusText"),
+  ],
+  [
+    "www.frontiersin.org",
+    "frontiers",
+    "Interactive review",
+    make("review-forum", "article-reference", "review-phase"),
+  ],
+  [
+    "rp.tandfonline.com",
+    "tandf",
+    "With Editor",
+    table("Submission identifier", "Submission state"),
+  ],
+  [
+    "peerj.com",
+    "peerj",
+    "Under Review",
+    (s) =>
+      "<table><tr><th>Submission ref</th><th>Article state</th><th>Review invitations sent</th><th>Review invitations accepted</th><th>Reviews completed</th></tr><tr><td>EX-800</td><td>" +
+      s +
+      "</td><td>3+</td><td>2</td><td>" +
+      phase +
+      "</td></tr></table>",
+  ],
+  [
+    "cts.sciencemag.org",
+    "science",
+    "With Editor",
+    table("MS #", "Current disposition"),
+  ],
+  [
+    "authors.aps.org",
+    "aps",
+    "Under Review",
+    (s) => "<main>Accession Code: EX-800<br>Status: " + s + "</main>",
+  ],
+  [
+    "publishingsupport.iopscience.iop.org",
+    "iop",
+    "Under Review",
+    table("Manuscript ref", "Article progress"),
+  ],
+  [
+    "cmt3.research.microsoft.com",
+    "cmt",
+    "Accepted",
+    table("Paper ID", "Paper decision"),
+  ],
+  ["easychair.org", "easychair", "Rejected", table("Submission #", "Decision")],
+  [
+    "openreview.net",
+    "openreview",
+    "Under Review",
+    make("note-row", "note-number", "note-status"),
+  ],
+  [
+    "www.scicloudcenter.com",
+    "scicloud",
+    "专家外审",
+    table("稿件流水号", "当前审理阶段"),
+  ],
+  ["sample.cbpt.cnki.net", "cnki", "初审", table("文章号", "审稿进程")],
+  [
+    "sample.manuscriptcloud.com",
+    "journalx",
+    "待作者修回",
+    table("稿件代码", "所处阶段"),
+  ],
+  [
+    "sample.peerx-press.org",
+    "aip",
+    "With Editor",
+    table("MS #", "Manuscript state"),
+  ],
+  [
+    "sample.msubmit.net",
+    "ejp",
+    "Under Review",
+    table("MS #", "Current manuscript stage"),
   ],
 ];
 const domains = cases.map((c) => c[0]);
@@ -235,6 +328,21 @@ try {
         JSON.stringify(state.map((p) => [p.journal, p.problem, p.version])),
     );
   }
+  // Six due URLs per alarm. Fast-forward further cycles only after the
+  // previous six are committed, without making any of them due again.
+  for (let done = 6; done < cases.length; done += 6) {
+    const limit = Date.now() + 30000;
+    while ((await read()).filter((p) => p.attempt).length < done) {
+      assert.ok(Date.now() < limit, "alarm timed out");
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await worker.evaluate(() =>
+      chrome.alarms.create("tracker", {
+        when: Date.now() + 500,
+        periodInMinutes: 15,
+      }),
+    );
+  }
   const first = await complete(2);
   assert.deepEqual(hits.slice().sort(), domains.slice().sort());
   for (const [host, , status] of cases) {
@@ -242,14 +350,20 @@ try {
     assert.equal(p.problem, "", host + " " + p.problem);
     assert.equal(p.history.at(-1).text, status, host);
     assert.equal(p.history.at(-1).by, "page");
-    assert.equal(p.auto, true);
+    assert.equal(p.auto, !["Accepted", "Rejected"].includes(status));
     assert.ok(p.next > p.attempt);
     console.log("Alarm pass", host, status);
   }
   assert.doesNotMatch(JSON.stringify(first), /Other fields|EX-80"/);
   phase = 1;
   await dashboard.click("#batch");
-  const next = await complete(3);
+  const limit = Date.now() + 60000;
+  while ((await read()).some((p) => p.auto && p.version < 3)) {
+    assert.ok(Date.now() < limit, "batch timed out");
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  const next = await read();
+  assert.equal(next.filter((p) => p.version === 3).length, cases.length - 2);
   for (const p of next) {
     if (p.journal === "Example mdpi") {
       assert.equal(p.problem, "login");
@@ -258,9 +372,19 @@ try {
     } else if (p.journal === "Example ieee") {
       assert.equal(p.history.at(-1).text, "Minor Revision");
       assert.equal(p.history.length, 3);
+    } else if (p.journal === "Example peerj") {
+      assert.equal(p.history.length, 2);
+      assert.deepEqual(
+        p.history.at(-1).reviews.map((r) => r.values),
+        [
+          ["3+", "2", "0"],
+          ["3+", "2", "1"],
+        ],
+      );
+      assert.equal(p.history.at(-1).text, "Under Review");
     } else assert.equal(p.history.length, 2);
   }
-  assert.equal(hits.length, 12);
+  assert.equal(hits.length, cases.length + first.filter((p) => p.auto).length);
   assert.deepEqual(unexpected, []);
   assert.deepEqual(errors, []);
   assert.equal(
@@ -268,7 +392,11 @@ try {
     0,
   );
   console.log(
-    "PASS 6 isolated synthetic sites, 12 loopback GETs, same ID in six journals, login pause, batch, history and tab cleanup.",
+    "PASS",
+    cases.length,
+    "isolated synthetic sites,",
+    hits.length,
+    "loopback GETs, same ID across journals, login pause, batch, history and tab cleanup.",
   );
 } finally {
   if (context) await context.close();

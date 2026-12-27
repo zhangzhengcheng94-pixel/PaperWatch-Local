@@ -1,4 +1,136 @@
 export const messages = {
+  conflictPrompt: [
+    "这次变更与已保存的决定冲突，可能清除原截止日。我已核对最新决定信，确认更改。",
+    "This conflicts with the saved decision and may clear its deadline. I checked the latest letter and confirm this change.",
+  ],
+  compareHelp: [
+    "在同一期刊有至少 3 篇其他稿件完整记录了首段审稿起止时，显示个人历史中位数。只比较首次观察到的阶段，不预测决定日期。",
+    "If three or more other papers in this journal have complete first observed review spans, the card shows your median. This is not a forecast.",
+  ],
+  bulk: ["批量添加", "Add in bulk"],
+  sheetHelp: [
+    "从表格复制 4 至 6 列，不含表头。依次为期刊、稿号、状态、投稿日期、返修截止日、别名。最后两列选填，日期用年-月-日。每次最多 100 篇。",
+    "Paste 4–6 spreadsheet columns without a header. Use journal, ID, status, submission date, optional deadline and optional alias. Use YYYY-MM-DD. Up to 100 papers.",
+  ],
+  sheetLabel: [
+    "粘贴表格行（制表符分隔）",
+    "Paste rows separated into columns by tabs",
+  ],
+  pasteRows: [
+    "请粘贴 1 至 100 行。使用可识别的状态。",
+    "Paste 1–100 rows with recognizable statuses.",
+  ],
+  pickRows: [
+    "勾选要添加的条目，补填期刊和投稿日期。",
+    "Select papers and fill in their journals and submission dates.",
+  ],
+  pickHelp: [
+    "仅显示前 100 个稿号明确的条目。只为已勾选的空白字段批量填值，仍可逐篇调整。",
+    "Shows up to 100 unambiguous IDs. Fill blank fields for selected papers together or edit each row.",
+  ],
+  keepURL: [
+    "为所选条目保存可重开的只读列表网址",
+    "Save this repeatable read-only list URL for the selected papers",
+  ],
+  applyCommon: ["填入勾选行的空白项", "Fill selected blanks"],
+  intakeHelp: [
+    "仅新增，定时查询默认关闭。请修改或取消勾选标记行。同一期刊的旧稿号也算重复。",
+    "Additions only. Scheduling stays off. Fix or deselect flagged rows. Prior IDs in the same journal also count as duplicates.",
+  ],
+  dataTools: ["数据管理", "Data tools"],
+  backup: ["加密备份", "Backup"],
+  restore: ["恢复记录", "Restore"],
+  report: ["导出报告", "Report"],
+  portableHelp: [
+    "备份全部稿件和归档，保留历史、别名、计数和期限。排除查询网址、登录信息与站点权限。恢复只新增记录，定时检查保持关闭。",
+    "Includes archived papers, aliases, histories, counts and deadlines. Excludes portal URLs, sign-ins and permissions. Restored papers are added with scheduling off.",
+  ],
+  selectFile: [
+    "选择 PaperWatch 备份文件（.pwl）",
+    "Choose a PaperWatch file (.pwl)",
+  ],
+  phrase: ["备份口令（至少 12 个字符）", "Backup passphrase (12+ characters)"],
+  again: ["确认口令", "Confirm passphrase"],
+  phraseHint: [
+    "请单独保管口令。遗失后无法找回。加密只适用于备份文件。",
+    "Keep this passphrase separately. It cannot be recovered. Only the backup file is encrypted.",
+  ],
+  reportHelp: [
+    "下载当前筛选结果的 Markdown 时间线。默认只用代号、阶段、计数和日期。报告为明文，分享前请核对。",
+    "Download the filtered timelines as readable Markdown. Uses reference codes, stages, counts and dates by default. Review before sharing.",
+  ],
+  identified: [
+    "包含期刊、稿号、别名和原始状态（仅供本人使用）",
+    "Include journal, ID, alias and original wording (private use)",
+  ],
+  createFile: ["下载加密备份", "Download backup"],
+  decodeFile: ["解密并预览", "Preview backup"],
+  addRecords: ["确认新增", "Add records"],
+  saveReport: ["下载报告", "Download .md"],
+  wrongPhrase: [
+    "请填写至少 12 个字符，导出时两次输入须相同。",
+    "Use at least 12 characters. Both entries must match for export.",
+  ],
+  badFile: [
+    "请检查文件和口令。只接受有效的 PaperWatch 备份，文件上限 10 MB。",
+    "Check the file and passphrase. Use a valid PaperWatch backup up to 10 MB.",
+  ],
+  noBackup: ["没有可备份的稿件。", "No papers to back up."],
+  noReport: ["当前筛选没有稿件。", "No papers in this view."],
+  restored: [
+    "已恢复。请重新设置需要查询的网址和授权。",
+    "Restored. Reconnect sites to resume checks.",
+  ],
+  readyFile: [
+    "已生成文件，请查看下载。",
+    "File created. Check your downloads.",
+  ],
+  working: ["正在处理…", "Working…"],
+  priority: ["待办优先", "Priority"],
+  recent: ["最近变化", "Latest activity"],
+  group: ["按期刊分组", "By journal"],
+  order: ["排列方式", "List order"],
+  archive: ["归档", "Archive"],
+  archived: ["已归档", "Archived"],
+  unarchive: ["移回看板", "Unarchive"],
+  windowDue: ["七天内截止", "Due within 7 days"],
+  addDate: ["待补返修日期", "Missing deadline"],
+  verifyNow: ["待核对", "Verify"],
+  fixDate: [
+    "请核对决定信并补填本轮截止日",
+    "Check the decision letter and add a deadline",
+  ],
+  quietSetting: [
+    "多久没有变化时提示跟进",
+    "Show follow-up after no activity for",
+  ],
+  quietExplain: [
+    "跟进天数按最近一次状态或审稿计数变化计算。不会代发催稿信，可在使用说明中调整天数。",
+    "Days since the last status or review count change. No messages are sent. Change the threshold in Guide.",
+  ],
+  allClear: ["清除筛选", "Clear filter"],
+  progress: ["审稿进度（选填）", "Review progress (optional)"],
+  invitations: ["已邀请", "Invited"],
+  agreements: ["同意审稿", "Agreed"],
+  reports: ["已交报告", "Reports"],
+  progressHint: [
+    "只填写当前阶段明确给出的三项数字，可保留 2+ 等下限。计数不能证明录用。状态变化后请重新核对。",
+    "Enter all three counts for this status only. Keep lower bounds such as 2+. Counts do not imply acceptance. Recheck after any status change.",
+  ],
+  countsError: [
+    "请核对邀请、同意、完成三项计数，或全部留空。支持 0 至 999 和 2+ 等下限。",
+    "Check all three counts or leave them all blank. Use 0 to 999 or a lower bound such as 2+.",
+  ],
+  changedProgress: ["进度有变化", "Progress changed"],
+  themeSystem: ["跟随系统", "System"],
+  themeLight: ["浅色", "Light"],
+  themeDark: ["深色", "Dark"],
+  themeHint: ["切换浅色、深色或跟随系统", "Switch light, dark or system theme"],
+  scheduleGuide: [
+    "看板按临期、缺日期、待核对、进度变化和久未变化排序。点击数字可筛选。已结束的稿件可在时间线内归档，归档仍计入统计。",
+    "Filter by deadline, missing dates, checks to verify or inactivity. Archive closed papers from their timeline. Archived records still count in statistics.",
+  ],
+
   confirmed: ["已核实的首轮外审日期", "Confirmed first external review"],
   confirmedHint: [
     "仅在期刊明确给出日期时选填。只知道送审日时可留空结束日。与自动观察的审稿状态分开统计。",
@@ -26,8 +158,8 @@ export const messages = {
   ],
   portals: ["出版商入口", "Author portals"],
   portalIntro: [
-    "点击下方名称会打开该机构的公开入口。请自行登录，找到稿号与状态同时可见的页面，点击扩展图标。",
-    "Select a name to open its public site. Sign in yourself, find a page that shows the ID and status together, then click the extension icon.",
+    "点击名称打开官网或使用说明。入口可访问不代表能读取登录后页面。请自行登录，找到稿号与状态同时可见的页面，点击扩展图标。",
+    "Open a site or help page. Availability after sign-in varies. Sign in yourself, find a page that shows the ID and status together, then click the extension icon.",
   ],
   portalEnd: [
     "添加后先用「立即查询」对照原页。只有获准自动访问、能直接重开的只读列表才适合定时查询。遇到验证码、临时链接或稿号缺失，请改用当前页读取或导入通知。",
@@ -195,7 +327,7 @@ export const messages = {
   edit: ["需修改", "Revision"],
   end: ["已结束", "Closed"],
   changed: ["状态有变化", "Status changed"],
-  attention: ["需关注", "Attention"],
+  attention: ["有提醒", "Alerts"],
   search: ["搜索期刊、稿号或自定义标题", "Search journal, ID or alias"],
   start: ["从投稿系统开始", "Start on an author dashboard"],
   how: [

@@ -13,7 +13,12 @@ import {
   columnPair,
   safeURL,
   validReviewDates,
+  decisionConflict,
 } from "./model.js";
+import { signals, ordered } from "./agenda.js";
+import { counts, reviewStages, readCounts } from "./reviews.js";
+import { dataDialog } from "./data-dialog.js";
+import { intakeDialog } from "./intake-dialog.js";
 import { messages } from "./words.js";
 import {
   summary,
@@ -21,9 +26,19 @@ import {
   eligible,
   reference,
   measures,
+  reviewBenchmarks,
 } from "./insights.js";
 import { portalFor, portals, contextURL } from "./portals.js";
 import { noticeFields } from "./notice.js";
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+const themes = ["system", "light", "dark"];
+let theme = "system",
+  layout = "priority",
+  threshold = 30,
+  visiblePapers = [];
+let capturedCounts = null,
+  countStatus = "";
+const countNames = ["invitations", "agreements", "reports"];
 let statsOpen = false,
   selectedJournal = "",
   checking = false,
@@ -61,7 +76,10 @@ $("editor").addEventListener("close", () => {
   $("site").textContent = "";
   $("interpret").textContent = "";
   $("warn").textContent = "";
+  $("conflictValues").textContent = "";
   fromPage = null;
+  capturedCounts = null;
+  liveCandidate = null;
   noticeValue = null;
 });
 $("roundDialog").addEventListener("close", () => {
@@ -140,7 +158,19 @@ function examples() {
           text: i === 0 ? "Under Review" : "Technical Check",
           by: "page",
         },
-        { at: d(1), text, by: "page" },
+        {
+          at: d(1),
+          text,
+          by: "page",
+          ...(i === 1
+            ? {
+                reviews: [
+                  { values: ["4", "2", "0"], by: "page", at: d(1) },
+                  { values: ["4", "2", "1"], by: "page", at: now },
+                ],
+              }
+            : {}),
+        },
       ],
     };
   });
@@ -162,6 +192,9 @@ const fields = [
 async function sync() {
   const data = (await chrome.storage.local.get("paperwatch")).paperwatch;
   const localPapers = data?.papers || [];
+  theme = data?.theme || "system";
+  layout = data?.layout || "priority";
+  threshold = data?.threshold || 30;
   const sessions = await chrome.storage.session.get(
     localPapers.map((p) => "live:" + p.key),
   );
@@ -187,6 +220,7 @@ function render() {
   document
     .querySelectorAll("[data-msg]")
     .forEach((el) => (el.textContent = t(el.dataset.msg)));
+  applyTheme();
   $("lang").textContent = tx("English", "简体中文");
   $("mask").textContent = hidden ? t("reveal") : t("mask");
   $("search").placeholder = t("search");
@@ -198,12 +232,28 @@ function render() {
     .forEach((el) => el.setAttribute("aria-label", t("dismiss")));
   $("interval").setAttribute("aria-label", t("auto"));
   $("helpbody").replaceChildren(
-    ...["how", "how2", "how3", "resilience", "how4", "how5"].map((k) =>
-      node("p", t(k)),
+    ...[
+      "how",
+      "scheduleGuide",
+      "quietExplain",
+      "compareHelp",
+      "how2",
+      "how3",
+      "resilience",
+      "how4",
+      "how5",
+    ].map((k) => node("p", t(k))),
+  );
+  $("threshold").replaceChildren(
+    ...[14, 30, 60, 90].map(
+      (n) => new Option(tx(n + " 天", n + " days"), String(n)),
     ),
   );
+  $("threshold").value = String(threshold);
+  $("threshold").disabled = demo;
   $("test").hidden = demo;
-  $("notice").hidden = demo || hidden;
+  $("dataTools").hidden = demo || hidden;
+  $("notice").hidden = $("bulk").hidden = demo || hidden;
   $("add").hidden = hidden && !demo;
   $("excerpt").placeholder = tx(
     "稿号：EX-101\n编辑决定：小修\n返修截止日：2028年5月1日",
@@ -211,48 +261,106 @@ function render() {
   );
   $("add").textContent = demo ? t("leave") : t("add");
   const count = list.filter((p) => p.auto).length;
+  const current = list.filter((p) => !p.archived);
+  const alerts = current.filter(needs).length;
+  const archived = list.length - current.length;
   $("overview").textContent = demo
     ? t("fake")
     : tx(
-        list.length +
-          " 篇稿件 · " +
+        "看板 " +
+          current.length +
+          " 篇 · 定时查询 " +
           count +
-          " 篇定时查询 · " +
-          list.filter(needs).length +
-          " 篇需关注",
-        list.length +
-          " papers · " +
+          " 篇 · 有提醒 " +
+          alerts +
+          " 篇" +
+          (archived ? " · 已归档 " + archived + " 篇" : ""),
+        current.length +
+          " on dashboard · " +
           count +
           " scheduled · " +
-          list.filter(needs).length +
-          " need attention",
+          alerts +
+          " with alerts" +
+          (archived ? " · " + archived + " archived" : ""),
       );
   renderTools(list, count);
-  const filters = {
+  const flags = new Map(list.map((p) => [p, signals(p, threshold)]));
+  const predicates = {
     all: () => true,
     active: (p) => !finished(badge(p)),
     edit: (p) => revision(badge(p)),
     attention: needs,
     end: (p) => finished(badge(p)),
+    archived: (p) => p.archived,
   };
+  if (!list.some((p) => p.archived)) {
+    delete predicates.archived;
+    if (filter === "archived") filter = "all";
+  }
+  const agenda = $("agenda");
+  agenda.replaceChildren();
+  agenda.hidden = !current.length || hidden;
+  const overdue = current.filter((p) => flags.get(p).left < 0).length;
+  const cards = [
+    [
+      "due",
+      t("windowDue"),
+      overdue
+        ? tx("含 " + overdue + " 篇逾期", overdue + " overdue")
+        : tx("含今天", "Including today"),
+    ],
+    ["missing", t("addDate"), tx("核对决定信", "Check decision letter")],
+    [
+      "verify",
+      t("verifyNow"),
+      tx("查询异常或状态不明", "Check or status unclear"),
+    ],
+    [
+      "quiet",
+      tx("久未变化", "No recent activity"),
+      tx("至少 " + threshold + " 天", threshold + "+ days"),
+    ],
+  ];
+  if (!agenda.hidden)
+    for (const [key, label, sub] of cards) {
+      const n = current.filter((p) => flags.get(p)[key]).length;
+      const b = button(
+        "",
+        () => {
+          filter = filter === key ? "all" : key;
+          search = $("search").value = "";
+          render();
+          $("agenda")
+            .querySelector("." + key)
+            ?.focus({ preventScroll: true });
+        },
+        key + (n ? " hasItems" : ""),
+      );
+      b.setAttribute("aria-pressed", String(filter === key));
+      b.title = key === "quiet" ? t("quietExplain") : label;
+      b.append(node("strong", n), node("span", label), node("small", sub));
+      agenda.append(b);
+    }
   $("filters").replaceChildren();
-  for (const [k, filterFn] of Object.entries(filters)) {
+  for (const [k, filterFn] of Object.entries(predicates)) {
     const b = button(
-      t(k),
+      k === "all" && archived ? tx("看板", "Dashboard") : t(k),
       () => {
         filter = k;
         render();
       },
       k === filter ? "active" : "",
     );
-    b.append(node("b", list.filter(filterFn).length));
+    b.append(
+      node("b", (k === "archived" ? list : current).filter(filterFn).length),
+    );
     b.setAttribute("aria-pressed", String(k === filter));
     $("filters").append(b);
   }
   $("empty").hidden = list.length > 0;
   $("papers").replaceChildren();
-  const sorted = list
-    .filter(filters[filter])
+  const filtered = (filter === "archived" ? list : current)
+    .filter(predicates[filter] || ((p) => flags.get(p)[filter]))
     .filter(
       (p) =>
         hidden ||
@@ -260,18 +368,42 @@ function render() {
           p.journal,
           p.title,
           p.id,
+          reference(p),
           p.history.at(-1).text,
           pretty(p.history.at(-1).text, contextURL(p)),
-        ].some((s) => s.toLowerCase().includes(search.toLowerCase())),
+          ...p.history.map((row) => row.previousID),
+        ].some((s) => s && s.toLowerCase().includes(search.toLowerCase())),
     );
-  sorted.sort(
-    (a, b) =>
-      Number(!!needs(b)) - Number(!!needs(a)) ||
-      (a.due || "9999").localeCompare(b.due || "9999") ||
-      b.checked - a.checked,
-  );
-  sorted.forEach((p, i) => renderPaper(p, i + 1));
-  if (!sorted.length && list.length)
+  const selected = cards.find(([key]) => key === filter);
+  $("scope").replaceChildren();
+  $("scope").hidden = !selected && !search;
+  if (!$("scope").hidden)
+    $("scope").append(
+      node("b", (selected?.[1] || t("search")) + " · " + filtered.length),
+      button(t("allClear") + " ×", () => {
+        filter = "all";
+        search = $("search").value = "";
+        render();
+      }),
+    );
+  $("layout").value = layout;
+  $("layout").setAttribute("aria-label", t("order"));
+  $("layout").hidden = hidden || !list.length;
+  const groups = ordered(filtered, hidden ? "priority" : layout, flags);
+  const benchmarks = hidden ? new Map() : reviewBenchmarks(list);
+  visiblePapers = [];
+  for (const group of groups) {
+    if (group.name) {
+      const title = node("div", "", "journalHeading");
+      title.append(node("b", group.name), node("span", group.papers.length));
+      $("papers").append(title);
+    }
+    for (const p of group.papers) {
+      visiblePapers.push(p);
+      renderPaper(p, visiblePapers.length, flags.get(p), benchmarks.get(p.key));
+    }
+  }
+  if (!filtered.length && list.length)
     $("papers").append(node("p", t("noresults"), "box"));
   renderCapture();
 }
@@ -290,6 +422,8 @@ function renderCapture() {
     }),
   );
   box.append(heading);
+  if (capture.rows.length > 1)
+    box.append(button(t("bulk"), () => openIntake(capture), "primary"));
   if (capture.problem) box.append(node("p", t(capture.problem)));
   if (capture.unsafe) box.append(node("p", t("unsafe")));
   const seen = new Set();
@@ -305,28 +439,83 @@ function renderCapture() {
       (p) => capture.url && p.url === capture.url && formatID(p.id) === k,
     );
     const row = node("div", "", "between");
+    const read = readCounts(capture.rows, formatID, r.id);
+    const selected = { ...r, counts: read };
     row.append(
       node("span", r.id + " · " + r.status),
-      button(old ? t("modify") : t("pick"), () => openForm(old, r)),
+      button(old ? t("modify") : t("pick"), () => openForm(old, selected)),
     );
     box.append(row);
     if (!old) {
       for (const p of papers.filter((p) => !p.url && formatID(p.id) === k)) {
         const ask = tx("核对后更新本机记录 · ", "Review for local record · ");
         box.append(
-          button(ask + p.journal + " / " + p.id, () => openForm(p, r)),
+          button(ask + p.journal + " / " + p.id, () => openForm(p, selected)),
         );
       }
     }
   }
 }
-function renderPaper(p, index) {
+function renderPaper(p, index, flags, baseline) {
   const a = $("card").content.firstElementChild.cloneNode(true);
   const el = (name) => a.querySelector("." + name);
   const k = badge(p),
     current = p.history.at(-1),
     done = finished(k);
   const name = siteName(contextURL(p));
+  const recent = current.reviews?.at(-1);
+  if (!hidden && recent) {
+    const progress = el("progress");
+    const prior = current.reviews.at(-2);
+    recent.values.forEach((value, i) => {
+      const field = node("span", t(countNames[i]) + " ");
+      field.append(node("b", value));
+      if (prior && prior.values[i] !== value)
+        field.append(node("small", tx("上次 ", "prev. ") + prior.values[i]));
+      progress.append(field);
+    });
+    progress.append(node("time", stamp(recent.at)));
+  }
+  if (baseline) {
+    const line = node(
+      "div",
+      tx(
+        "本篇首段审稿已观察 " +
+          baseline.age +
+          " 天 · 个人同刊中位数 " +
+          baseline.median +
+          " 天（" +
+          baseline.n +
+          " 篇已完成）",
+        "First review observed for " +
+          baseline.age +
+          " d · Your median here " +
+          baseline.median +
+          " d (" +
+          baseline.n +
+          " completed)",
+      ),
+      "benchmark",
+    );
+    line.title = t("compareHelp");
+    el("progress").after(line);
+  }
+  if (!hidden && !p.archived) {
+    if (flags.missing) el("cue").append(node("span", t("fixDate")));
+    if (flags.quiet)
+      el("cue").append(
+        node(
+          "span",
+          tx(
+            "已 " + flags.age + " 天无新进展，建议核对原页",
+            flags.age + " days without a change. Check the portal.",
+          ),
+        ),
+      );
+    if (k === "other" && !p.problem)
+      el("cue").append(node("span", t("unknown")));
+    if (flags.due) a.classList.add("urgent");
+  }
   el("source").textContent = hidden
     ? t("hide") + " " + index
     : p.journal + (name ? "  /  " + name : "");
@@ -335,7 +524,7 @@ function renderPaper(p, index) {
       ? t("retrying")
       : t("paused")
     : p.unread
-      ? t("changed")
+      ? t("changedProgress")
       : p.deadlineAlert
         ? t("fresh")
         : "";
@@ -459,11 +648,35 @@ function renderPaper(p, index) {
       );
       if (!hidden && e.previousID)
         li.append(node("div", e.previousID + " → " + e.newID, "idChange"));
+      if (!hidden)
+        for (const r of (e.reviews || []).slice().reverse())
+          li.append(
+            node(
+              "div",
+              stamp(r.at) +
+                " · " +
+                (r.by === "manual" ? t("manual") : t("online")) +
+                " · " +
+                r.values.map((v, i) => t(countNames[i]) + " " + v).join(" / "),
+              "reviewLine",
+            ),
+          );
       ol.append(li);
     }
     const li = node("li", "");
     li.append(node("time", p.submitted), node("span", t("submitted")));
     ol.append(li);
+    if (!demo && !hidden && done)
+      el("links").append(
+        button(t(p.archived ? "unarchive" : "archive"), async () => {
+          const result = await send("archive", {
+            key: p.key,
+            version: p.version,
+            value: !p.archived,
+          });
+          tell(t(result));
+        }),
+      );
     if (!demo && !hidden && !done)
       el("links").append(
         button(t("round"), () => {
@@ -488,7 +701,7 @@ function renderPaper(p, index) {
       );
   }
   const tools = el("toolbar");
-  if (demo || hidden) {
+  if (demo || hidden || p.archived) {
     tools.hidden = true;
   } else {
     if (p.url && safeURL(p.url)) {
@@ -517,14 +730,37 @@ function renderPaper(p, index) {
   }
   $("papers").append(a);
 }
+function statusContext() {
+  return (
+    $("url").value ||
+    (fromPage && capture?.origin) ||
+    contextURL(papers.find((p) => p.key === editing) || {})
+  );
+}
 function info() {
+  if ($("status").value.trim() !== countStatus) {
+    countStatus = $("status").value.trim();
+    for (const name of countNames) $(name).value = "";
+    capturedCounts = null;
+    $("reviewFields").open = false;
+  }
+  $("reviewFields").hidden = !reviewStages.has(
+    stage(countStatus, statusContext()),
+  );
+  const previous = papers.find((p) => p.key === editing);
+  const conflict =
+    !!previous &&
+    !!countStatus &&
+    decisionConflict(previous, countStatus, statusContext());
+  $("conflict").hidden = !conflict;
+  $("confirmDecision").checked = false;
+  $("conflictValues").textContent = conflict
+    ? [previous.history.at(-1).text, previous.due].filter(Boolean).join(" · ") +
+      " → " +
+      countStatus
+    : "";
   $("interpret").textContent = $("status").value
-    ? pretty(
-        $("status").value,
-        $("url").value ||
-          liveCandidate?.origin ||
-          contextURL(papers.find((p) => p.key === editing) || {}),
-      )
+    ? pretty($("status").value, statusContext())
     : "";
   const raw = $("url").value.trim();
   $("tip").textContent = portalFor(raw)?.tips?.[en ? 1 : 0] || "";
@@ -592,6 +828,14 @@ function openForm(p, r, notice = null) {
     interval: p?.interval || 6,
   };
   for (const k of fields) $(k).value = values[k] || "";
+  countStatus = $("status").value.trim();
+  capturedCounts = r && counts(r.counts);
+  const previous = p?.history.at(-1);
+  const sample =
+    capturedCounts ||
+    (previous?.text === countStatus && previous?.reviews?.at(-1)?.values);
+  countNames.forEach((name, i) => ($(name).value = sample?.[i] || ""));
+  $("reviewFields").open = !!sample;
   $("submitted").max = dateKey();
   $("id").readOnly = $("journal").readOnly = !!p;
   $("auto").checked = !!p?.auto;
@@ -638,6 +882,29 @@ $("edit").onsubmit = async (e) => {
   };
   for (const k of fields) data[k] = $(k).value.trim();
   data.interval = Number(data.interval);
+  data.confirmDecision = !$("conflict").hidden && $("confirmDecision").checked;
+  if (!$("conflict").hidden && !data.confirmDecision) {
+    $("confirmDecision").focus();
+    return;
+  }
+  data.sourceOrigin = data.fromPage ? capture?.origin : "";
+  const values = countNames.map((name) => $(name).value.trim());
+  if (!$("reviewFields").hidden && values.some(Boolean)) {
+    const sample = counts(values);
+    if (!sample) {
+      $("reviewFields").open = true;
+      $("warn").textContent = t("countsError");
+      return;
+    }
+    const current = papers.find((p) => p.key === editing)?.history.at(-1);
+    if (
+      current?.text !== data.status ||
+      current?.reviews?.at(-1)?.values.join() !== sample.join()
+    ) {
+      data.counts = sample;
+      data.pageCounts = capturedCounts?.join() === sample.join();
+    }
+  }
   if (!validReviewDates(data.submitted, data.externalStart, data.externalEnd)) {
     $("warn").textContent = t("invalidReviewDates");
     return;
@@ -677,7 +944,8 @@ $("add").onclick = () => {
   if (demo) {
     demo = false;
     filter = "all";
-    render();
+    statsOpen = false;
+    sync();
   } else openForm();
 };
 $("lang").onclick = () => send("lang", { lang: en ? "zh" : "en" });
@@ -885,6 +1153,60 @@ $("download").onclick = async () => {
   setTimeout(() => URL.revokeObjectURL(href), 30000);
   $("calendarDialog").close();
 };
+function applyTheme() {
+  const dark = theme === "dark" || (theme === "system" && systemTheme.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("theme").textContent = t(
+    { light: "themeLight", dark: "themeDark", system: "themeSystem" }[theme],
+  );
+  $("theme").title = t("themeHint");
+  $("theme").setAttribute(
+    "aria-label",
+    t("themeHint") + " · " + $("theme").textContent,
+  );
+}
+systemTheme.addEventListener("change", applyTheme);
+$("theme").onclick = () =>
+  send("display", {
+    theme: themes[(themes.indexOf(theme) + 1) % themes.length],
+  });
+$("layout").onchange = () => {
+  if (demo) {
+    layout = $("layout").value;
+    render();
+  } else send("display", { layout: $("layout").value });
+};
+$("threshold").onchange = () =>
+  send("display", { threshold: Number($("threshold").value) });
+const openIntake = intakeDialog({
+  $,
+  t,
+  tx,
+  node,
+  send,
+  tell,
+  records: () => papers,
+  complete: (usedCapture) => {
+    if (usedCapture) capture = null;
+    filter = "all";
+    search = $("search").value = "";
+    sync();
+  },
+});
+dataDialog({
+  $,
+  t,
+  tx,
+  send,
+  tell,
+  enabled: () => !demo && !hidden,
+  selection: () => ({
+    total: papers.length,
+    en,
+    keys: visiblePapers.map((p) => p.key),
+    versions: visiblePapers.map((p) => p.version),
+  }),
+});
 $("guide").onclick = () => $("instructions").showModal();
 $("mask").onclick = () => {
   search = $("search").value = "";

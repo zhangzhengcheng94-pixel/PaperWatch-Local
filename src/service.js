@@ -1,4 +1,7 @@
+import { newPapers } from "./intake.js";
+import { planRestore } from "./transfer.js";
 import { portalFor, contextURL } from "./portals.js";
+import { reviewStages, counts, addCounts } from "./reviews.js";
 import { readPage } from "./extract.js";
 import {
   safeURL,
@@ -8,6 +11,8 @@ import {
   formatID,
   cleanID,
   matching,
+  readingSignature,
+  decisionConflict,
   sameRound,
   columnPair,
   validDate,
@@ -53,8 +58,8 @@ async function alertUser(kind) {
   const { lang } = await state();
   const msg = {
     changed: [
-      "投稿状态有变化，打开看板查看。",
-      "A submission status changed. Open your dashboard.",
+      "投稿状态或审稿进度有变化，打开看板查看。",
+      "Submission or review activity changed. Open your dashboard.",
     ],
     due: [
       "返修期限将至或已过期，请核对。",
@@ -235,7 +240,7 @@ async function backgroundPage(url, records) {
         last = [];
         continue;
       }
-      const answers = ids.map((id) => matching(data.rows, id));
+      const answers = ids.map((id) => readingSignature(data.rows, id));
       const stable = ids.filter((_, i) => answers[i] && last[i] === answers[i]);
       if (!data.problem && stable.length === ids.length) return data;
       if (attempt === 12)
@@ -389,7 +394,8 @@ async function observe() {
         if (!read.problem)
           read.rows = read.rows.filter(
             (row) =>
-              matching(first.rows, row.id) === matching(read.rows, row.id),
+              readingSignature(first.rows, row.id) ===
+              readingSignature(read.rows, row.id),
           );
         return { papers, read };
       }),
@@ -444,6 +450,7 @@ async function tick() {
 }
 async function save(input) {
   const url = safeURL(input.url);
+  if (input.counts && !counts(input.counts)) return "countsError";
   const columns = columnPair(input.idHeader, input.statusHeader);
   if (!columns) return "headersError";
   if (input.url && !url) return "unsafe";
@@ -474,7 +481,8 @@ async function save(input) {
       !Number.isInteger(b.tabId) ||
       !b.documentId ||
       !b.entry ||
-      !safeURL(b.origin) ||
+      (!safeURL(b.origin) &&
+        b.origin !== "https://track.authorhub.elsevier.com") ||
       Date.now() - b.at > 600000 ||
       formatID(b.id) !== formatID(id) ||
       finished(stage(input.status, b.origin)) ||
@@ -498,24 +506,44 @@ async function save(input) {
   const result = await mutate(async (s) => {
     let p = s.papers.find((t) => t.key === input.key);
     if (input.key && !p) return "missing";
+    if (p && p.version !== input.version) return "stale";
     if (
       s.papers.some(
         (t) =>
           t !== p &&
-          formatID(t.id) === formatID(id) &&
+          (formatID(t.id) === formatID(id) ||
+            t.history.some(
+              (e) => e.previousID && formatID(e.previousID) === formatID(id),
+            )) &&
           ((url && t.url === url) ||
             t.journal.toLowerCase() === journal.toLowerCase()),
       )
     )
       return "duplicate";
+    const origin = input.fromPage && input.sourceOrigin;
+    if (
+      p &&
+      !input.confirmDecision &&
+      decisionConflict(p, input.status, url || origin || contextURL(p))
+    )
+      return "conflictPrompt";
+    if (
+      input.counts &&
+      !reviewStages.has(
+        stage(input.status, url || origin || contextURL(p || {})),
+      )
+    )
+      return "countsError";
     if (!p) {
       p = { key: crypto.randomUUID(), history: [], version: 0 };
       s.papers.unshift(p);
     } else if (p.id !== id || p.journal !== journal) return "invalid";
-    else if (p.version !== input.version) return "stale";
+
     const previousOrigin = p.url ? pattern(p.url) : "";
     const now = Date.now(),
       interval = [2, 6, 12, 24].includes(input.interval) ? input.interval : 6;
+    if (input.fromPage && !url && input.sourceOrigin)
+      p.portalKey = portalFor(input.sourceOrigin)?.key || "";
     if (live) p.portalKey = portalFor(live.origin)?.key || "";
     else if (url) p.portalKey = portalFor(url)?.key || "";
     const previous = p.history.at(-1)?.text;
@@ -530,7 +558,7 @@ async function save(input) {
         ? ""
         : input.due || "";
     p.url = url;
-    if (changed || input.fromPage || input.fromNotice)
+    if (changed || input.fromPage || input.fromNotice || input.counts)
       pairUpdate(
         p,
         input.status,
@@ -541,6 +569,14 @@ async function save(input) {
             ? "page"
             : "manual",
       );
+    if (input.counts) {
+      addCounts(
+        p,
+        input.counts,
+        input.fromPage && input.pageCounts ? "page" : "manual",
+        now,
+      );
+    }
     if (!due || p.due !== due) {
       p.reminded = "";
       p.deadlineAlert = false;
@@ -564,6 +600,7 @@ async function save(input) {
       next: now + interval * 3600000,
       version: p.version + 1,
     });
+    if (!finished(stage(input.status, contextURL(p)))) delete p.archived;
     if (live) await api.storage.session.set({ [liveKey(p.key)]: live });
     else if (
       auto ||
@@ -589,9 +626,47 @@ async function save(input) {
   return result;
 }
 async function route(m) {
+  if (m.op === "intake")
+    return mutate((s) => {
+      const additions = newPapers(s.papers, m.records);
+      if (s.mask || !additions) return "stale";
+      s.papers.unshift(...additions);
+      return "saved";
+    });
+  if (m.op === "restore")
+    return mutate((s) => {
+      if (s.mask) return "stale";
+      const { additions } = planRestore(s.papers, m.records);
+      if (!additions.length || additions.length !== m.records.length)
+        return "stale";
+      s.papers.unshift(...additions);
+      return "restored";
+    });
   if (m.op === "mask")
     return mutate((s) => {
       s.mask = !!m.mask;
+    });
+  if (m.op === "display")
+    return mutate((s) => {
+      if (["system", "light", "dark"].includes(m.theme)) s.theme = m.theme;
+      if (["priority", "recent", "journal"].includes(m.layout))
+        s.layout = m.layout;
+      if ([14, 30, 60, 90].includes(m.threshold)) s.threshold = m.threshold;
+    });
+  if (m.op === "archive")
+    return mutate((s) => {
+      const p = s.papers.find((p) => p.key === m.key);
+      if (
+        !p ||
+        p.version !== m.version ||
+        !finished(stage(p.history.at(-1).text, contextURL(p)))
+      )
+        return "stale";
+      p.archived = !!m.value;
+      p.auto = p.deadlineAlert = p.unread = false;
+      p.problem = "";
+      p.version++;
+      return "saved";
     });
   if (m.op === "lang")
     return mutate((s) => {
@@ -607,7 +682,11 @@ async function route(m) {
         s.papers.some(
           (t) =>
             t !== p &&
-            formatID(t.id) === formatID(m.id) &&
+            (formatID(t.id) === formatID(m.id) ||
+              t.history.some(
+                (e) =>
+                  e.previousID && formatID(e.previousID) === formatID(m.id),
+              )) &&
             (t.journal.toLowerCase() === p.journal.toLowerCase() ||
               (p.url && p.url === t.url)),
         )
@@ -628,7 +707,7 @@ async function route(m) {
   }
   if (m.op === "check") {
     const p = (await state()).papers.find((t) => t.key === m.key);
-    if (!p || !(await authorized(p.url))) return "permission";
+    if (!p || p.archived || !(await authorized(p.url))) return "permission";
     return poll(p.url, p.key);
   }
   if (m.op === "remove" || m.op === "read" || m.op === "pause") {

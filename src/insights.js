@@ -237,3 +237,50 @@ export function calendar(papers, en = true, now = new Date()) {
   lines.push("END:VCALENDAR");
   return lines.map(fold).join("\r\n") + "\r\n";
 }
+
+// Compare the open first observed review only with one completed first span
+// per other paper in this journal. A gap, a truncated history, or a start in
+// mid-review cannot serve as a reference observation.
+export function reviewBenchmarks(papers, today = dateKey()) {
+  const journals = new Map(),
+    open = [];
+  for (const p of papers) {
+    if (p.historyTruncated || !p.history?.length || !validDate(p.submitted))
+      continue;
+    const url = contextURL(p),
+      journal = p.journal.trim().toLowerCase();
+    let start = "",
+      previous = p.submitted;
+    for (const row of p.history) {
+      const day = dateKey(new Date(row.at));
+      if (!validDate(day) || day < previous || day > today) {
+        start = "";
+        break;
+      }
+      previous = day;
+      const key = stage(row.text, url);
+      if (!start) {
+        if (initial.has(key)) continue;
+        if (key !== "review" || row === p.history[0]) break;
+        start = day;
+      } else if (key !== "review") {
+        if (endsReview.has(key)) {
+          if (!journals.has(journal)) journals.set(journal, []);
+          journals.get(journal).push(days(day, start));
+        }
+        start = "";
+        break;
+      }
+    }
+    if (start) open.push({ p, journal, age: days(today, start) });
+  }
+  const result = new Map();
+  const baselines = new Map();
+  for (const [journal, values] of journals)
+    if (values.length >= 3)
+      baselines.set(journal, { median: median(values), n: values.length });
+  for (const item of open)
+    if (baselines.has(item.journal))
+      result.set(item.p.key, { ...baselines.get(item.journal), age: item.age });
+  return result;
+}

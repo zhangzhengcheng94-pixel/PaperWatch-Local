@@ -9,9 +9,12 @@ manifest = json.loads((src / 'manifest.json').read_text('utf8'))
 assert not manifest.get('host_permissions') and not manifest.get('content_scripts')
 runtime = [
     'dashboard.html', 'dashboard.js', 'model.js', 'service.js', 'style.css',
+    'agenda.js', 'reviews.js', 'intake.js', 'intake-dialog.js', 'transfer.js', 'data-dialog.js',
     'extract.js', 'notice.js', 'portals.js', 'insights.js', 'manifest.json', 'words.js', '_locales/en/messages.json',
     '_locales/zh_CN/messages.json', *manifest['icons'].values()
 ]
+assert set(runtime) == {str(p.relative_to(src)) for p in src.rglob('*') if p.is_file() and not p.name.startswith('.')}
+assert manifest['version'] == json.loads((root / 'package.json').read_text())['version']
 members = {name: src / name for name in runtime}
 members.update({'LICENSE': root / 'LICENSE', 'START.txt': root / 'START.txt'})
 build = root / 'dist'

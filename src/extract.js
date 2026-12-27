@@ -53,7 +53,13 @@ export function readPage(columns = [], rules = {}) {
       .trim();
   const rows = [];
   let overflow = false;
-  function add(id, status) {
+  // Exact column headings only. A bare "Accepted" can mean a manuscript decision.
+  const counters = [
+    /^(?:review invitations? sent|reviewers? invited|invitations? sent|已邀请审稿人(?:数)?|邀请审稿人数|已发邀请数)$/i,
+    /^(?:review invitations? accepted|reviewers? (?:agreed|accepted)|invitations? accepted|已接受邀请(?:人数)?|同意审稿人数|接受邀请人数)$/i,
+    /^(?:reviews? completed|completed reviews?|review reports? received|已完成审稿(?:人数)?|已收审稿意见数|已返回报告数)$/i,
+  ];
+  function add(id, status, progress) {
     id = clean(id).replace(
       /^(?:(?:manuscript|article|submission|paper) (?:id|number)|稿件编号|稿号)\s*:\s*/i,
       "",
@@ -72,16 +78,19 @@ export function readPage(columns = [], rules = {}) {
       statusLabel.test(status)
     )
       return;
-    if (
-      rows.length >= 200 &&
-      !rows.some((r) => r.id === id && r.status === status)
-    )
-      overflow = true;
-    if (
-      rows.length < 200 &&
-      !rows.some((r) => r.id === id && r.status === status)
-    )
-      rows.push({ id, status });
+    const counts =
+      progress?.length === 3 &&
+      progress.every((s) => /^(?:0|[1-9]\d{0,2}\+?)$/.test(s))
+        ? progress
+        : null;
+    const earlier = rows.find((r) => r.id === id && r.status === status);
+    if (earlier) {
+      if (counts && earlier.counts?.join() !== counts.join())
+        earlier.counts = [];
+      return;
+    }
+    if (rows.length >= 200) overflow = true;
+    else rows.push({ id, status, ...(counts ? { counts } : {}) });
   }
   const q = (e, s) => Array.from(e.querySelectorAll(s));
   const blocked = (root) => {
@@ -107,16 +116,24 @@ export function readPage(columns = [], rules = {}) {
   if (blocker) return blocker;
   function fields() {
     const ids = new Set(),
-      states = new Set();
+      states = new Set(),
+      totals = counters.map(() => new Set());
     return {
       put(k, value) {
         const v = clean(value);
         if (v && idLabel.test(label(k))) ids.add(v);
         if (v && statusLabel.test(label(k))) states.add(v);
+        counters.forEach((pattern, i) => {
+          if (pattern.test(label(k))) totals[i].add(v);
+        });
       },
       emit() {
         if (ids.size === 1 && states.size === 1)
-          add([...ids][0], [...states][0]);
+          add(
+            [...ids][0],
+            [...states][0],
+            totals.map((set) => (set.size === 1 ? [...set][0] : "")),
+          );
       },
     };
   }
@@ -170,7 +187,18 @@ export function readPage(columns = [], rules = {}) {
         cols =
           v.filter((s) => idLabel.test(s)).length === 1 &&
           v.filter((s) => statusLabel.test(s)).length === 1
-            ? { i, j, count: v.length }
+            ? {
+                i,
+                j,
+                count: v.length,
+                progress: columns.length
+                  ? []
+                  : counters.map((pattern) =>
+                      v.filter((h) => pattern.test(h)).length === 1
+                        ? v.findIndex((h) => pattern.test(h))
+                        : -1,
+                    ),
+              }
             : null;
         continue;
       }
@@ -180,7 +208,11 @@ export function readPage(columns = [], rules = {}) {
         v.length === cols.count &&
         !cells.some((c) => c.colSpan > 1 || c.rowSpan > 1)
       )
-        add(v[cols.i], v[cols.j]);
+        add(
+          v[cols.i],
+          v[cols.j],
+          cols.progress.map((index) => text(cells[index])),
+        );
     }
     if (!cols) vertical.emit();
   }
@@ -247,6 +279,32 @@ export function readPage(columns = [], rules = {}) {
       }
     }
     pair.emit();
+  }
+  // Some single-paper detail views put an explicit label and value on
+  // separate lines rather than in a table. Restrict this fallback to opted-in
+  // hosts and one main area. Never invent an ID from a URL, title or byline.
+  if (rules.single && !rows.length && !overflow) {
+    const mains = q(document, 'main,[role="main"]').filter(visible);
+    if (mains.length <= 1) {
+      const area = mains[0] || document.body;
+      const lines = area.innerText.split(/\r?\n/).map(clean).filter(Boolean);
+      if (lines.length > 400) return { rows: [], problem: "overflow" };
+      const pair = fields();
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const j = line.indexOf(":");
+        const name = label(j < 0 ? line : line.slice(0, j));
+        if (
+          !idLabel.test(name) &&
+          !statusLabel.test(name) &&
+          !counters.some((re) => re.test(name))
+        )
+          continue;
+        const value = (j < 0 ? "" : line.slice(j + 1).trim()) || lines[i + 1];
+        if (value && value.length <= 110) pair.put(name, value);
+      }
+      pair.emit();
+    }
   }
   if (overflow) return { rows: [], problem: "overflow" };
   return {

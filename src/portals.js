@@ -150,6 +150,9 @@ export const portals = [
   },
   {
     key: "scholarone",
+    publisher: "ScholarOne · Author help",
+    entry:
+      "https://clarivate.com/academia-government/training-support/scholarone-manuscripts/authors/",
     name: "ScholarOne",
     hosts: ["scholarone.com", "manuscriptcentral.com"],
     tips: [
@@ -164,14 +167,258 @@ export const portals = [
       statusLabels: ["Manuscript state", "Reviewer status", "Current step"],
     },
   },
+  {
+    key: "track",
+    name: "Elsevier · Track your submission",
+    hosts: ["track.authorhub.elsevier.com"],
+    tips: [
+      "只在当前页面核对进度，请勿保存邮件中的私密链接。",
+      "Read this page in its original tab. Do not save the link from the email.",
+    ],
+    rules: {
+      single: true,
+      rows: ".submission-details,.tracking-details",
+      idLabels: ["Manuscript reference number", "Manuscript reference no."],
+      statusLabels: [
+        "Peer review status",
+        "Latest manuscript status",
+        "Current manuscript status",
+      ],
+    },
+  },
+  {
+    key: "frontiers",
+    name: "Frontiers",
+    publisher: "Frontiers",
+    hosts: ["frontiersin.org"],
+    entry: "https://www.frontiersin.org/my-frontiers",
+    tips: [
+      "在 My Frontiers 打开投稿或评审论坛，核对稿号和当前阶段。",
+      "Open the submission or review forum in My Frontiers. Look for the ID and current stage.",
+    ],
+    rules: {
+      rows: ".review-forum,.article-row",
+      ids: ".article-reference",
+      states: ".review-phase",
+      idLabels: ["Article identifier", "Article reference"],
+      statusLabels: ["Review phase", "Review process stage"],
+    },
+  },
+  {
+    key: "tandf",
+    name: "Taylor & Francis",
+    publisher: "Taylor & Francis",
+    hosts: ["rp.tandfonline.com"],
+    entry: "https://rp.tandfonline.com/",
+    tips: [
+      "选择 Author Dashboard 里的已投稿件，排除未完成的草稿。",
+      "Choose a submitted paper in Author Dashboard, excluding drafts.",
+    ],
+    rules: {
+      rows: ".submission-list-item",
+      ids: ".submission-code",
+      states: ".submission-state",
+      idLabels: ["Submission reference no.", "Submission identifier"],
+      statusLabels: ["Submission state", "Current submission stage"],
+    },
+  },
+  {
+    key: "peerj",
+    name: "PeerJ",
+    publisher: "PeerJ",
+    hosts: ["peerj.com"],
+    entry: "https://peerj.com/",
+    tips: [
+      "进入个人投稿列表，选择含编号和状态的记录。",
+      "Use a submission listing with both an ID and a status.",
+    ],
+    rules: {
+      rows: ".submission-tile",
+      ids: ".article-number",
+      states: ".status-text",
+      idLabels: ["Article #", "Submission ref"],
+      statusLabels: ["Article state"],
+    },
+  },
+  {
+    key: "science",
+    name: "Science",
+    publisher: "Science",
+    hosts: ["cts.sciencemag.org"],
+    entry: "https://cts.sciencemag.org/",
+    tips: [
+      "在本刊的作者中心查看已投稿件，登录后手动打开列表。",
+      "Open submitted manuscripts in the journal’s author area after signing in.",
+    ],
+    rules: {
+      rows: ".submission-entry",
+      idLabels: ["MS #", "Manuscript identifier"],
+      statusLabels: ["Current disposition", "Manuscript state"],
+    },
+  },
+  {
+    key: "aps",
+    name: "APS · Physical Review",
+    publisher: "APS",
+    hosts: ["authors.aps.org"],
+    entry: "https://authors.aps.org/Submissions/status",
+    tips: [
+      "在 APS 自行查询后点击扩展图标。含姓名或参数的网址请留空。",
+      "Run the lookup on APS and click the toolbar icon. Leave links with names or parameters blank.",
+    ],
+    rules: {
+      single: true,
+      rows: ".manuscript-info",
+      idLabels: ["Accession code"],
+      statusLabels: ["Current disposition"],
+    },
+  },
+  {
+    key: "iop",
+    name: "IOP Publishing",
+    publisher: "IOP Publishing",
+    hosts: ["iopscience.iop.org", "ioppublishing.org"],
+    entry:
+      "https://publishingsupport.iopscience.iop.org/questions/how-to-track-my-article/",
+    tips: [
+      "在 Track my article 自行查询，选择明确显示稿号与状态的结果。",
+      "Use Track my article and choose a result with an explicit ID and status.",
+    ],
+    rules: {
+      single: true,
+      rows: ".article-tracking",
+      idLabels: ["Manuscript ref", "Article reference"],
+      statusLabels: ["Publication stage", "Article progress"],
+    },
+  },
+  {
+    key: "cmt",
+    name: "Microsoft CMT",
+    publisher: "Microsoft CMT",
+    hosts: ["cmt3.research.microsoft.com"],
+    entry: "https://cmt3.research.microsoft.com/",
+    tips: [
+      "在会议的 Author Console 查看 Paper ID 和 Status。未显示决定时不要推断结果。",
+      "Find Paper ID and Status in the conference’s Author Console. An absent decision is inconclusive.",
+    ],
+    rules: {
+      rows: ".paper-list-item",
+      idLabels: ["Paper ID", "Paper #"],
+      statusLabels: ["Paper decision", "Decision"],
+    },
+  },
+  {
+    key: "easychair",
+    name: "EasyChair",
+    publisher: "EasyChair",
+    hosts: ["easychair.org"],
+    entry: "https://easychair.org/",
+    tips: [
+      "进入会议的作者视图，使用投稿编号和决定列。",
+      "Open the conference in the author role. Check the submission number and decision column.",
+    ],
+    rules: {
+      rows: ".submission-view",
+      idLabels: ["Submission #", "Submission no."],
+      statusLabels: ["Decision", "Decision status"],
+    },
+  },
+  {
+    key: "openreview",
+    name: "OpenReview",
+    publisher: "OpenReview",
+    hosts: ["openreview.net"],
+    entry: "https://openreview.net/",
+    tips: [
+      "先选具体会议的 Author Console。只有明确显示的投稿编号和状态才会记录。",
+      "Open the venue’s Author Console. Only explicit submission numbers and statuses are recorded.",
+    ],
+    rules: {
+      rows: ".note-row",
+      ids: ".note-number",
+      states: ".note-status",
+      idLabels: ["Note number", "Paper #"],
+      statusLabels: ["Decision", "Venue status"],
+    },
+  },
+  {
+    key: "scicloud",
+    name: "SciCloud",
+    publisher: "SciCloud · 科学出版社",
+    hosts: ["scicloudcenter.com"],
+    entry: "https://www.scicloudcenter.com/",
+    tips: [
+      "进入具体期刊的作者工作区，在已投稿件里核对稿号。",
+      "Open your journal’s author area. Check the ID in submitted manuscripts.",
+    ],
+    rules: {
+      rows: ".paper-list-row",
+      idLabels: ["稿件流水号", "投稿号", "稿件序号"],
+      statusLabels: ["当前审理阶段", "稿件流程", "稿件处理阶段"],
+    },
+  },
+  {
+    key: "cnki",
+    name: "CNKI · 腾云",
+    hosts: ["cbpt.cnki.net"],
+    tips: [
+      "在本刊作者工作中心打开已投稿件列表，遇到验证码请自行操作。",
+      "Open the journal’s author workspace and find the submitted list. Complete verification yourself.",
+    ],
+    rules: {
+      rows: ".manuscript-list-item",
+      idLabels: ["投稿号", "文章号", "稿件流水号"],
+      statusLabels: ["审稿进程", "当前环节", "处理进度", "当前处理状态"],
+    },
+  },
+  {
+    key: "journalx",
+    name: "JournalX",
+    hosts: ["manuscriptcloud.com"],
+    tips: [
+      "打开本刊工作桌面的稿件列表，临时文件夹页请留空网址。",
+      "Open the journal’s manuscript folder. Omit temporary folder URLs.",
+    ],
+    rules: {
+      rows: ".paper-info",
+      idLabels: ["投稿号", "稿件代码"],
+      statusLabels: ["所处阶段", "当前处理环节", "稿件处理情况"],
+    },
+  },
+  {
+    key: "aip",
+    name: "Peer X-Press",
+    hosts: ["peerx-press.org"],
+    tips: [
+      "打开本刊作者区的在投稿件。",
+      "Open live manuscripts in the journal’s author area.",
+    ],
+    rules: {
+      rows: ".manuscript-info",
+      idLabels: ["Manuscript #", "MS #"],
+      statusLabels: ["Current disposition", "Manuscript state"],
+    },
+  },
+  {
+    key: "ejp",
+    name: "eJournalPress",
+    hosts: ["msubmit.net", "pnascentral.org"],
+    tips: [
+      "从本刊作者主页打开能显示稿号和处理阶段的页面。",
+      "Open the status detail page that shows the full ID and status.",
+    ],
+    rules: {
+      rows: ".manuscript-data",
+      idLabels: ["MS #", "Manuscript #"],
+      statusLabels: ["Current manuscript stage", "Manuscript disposition"],
+    },
+  },
 ];
 // A platform name alone can disambiguate a status without retaining a one-use URL.
 export function contextURL(p) {
-  return (
-    p.url ||
-    (p.portalKey ? portals.find((x) => x.key === p.portalKey)?.entry : "") ||
-    ""
-  );
+  if (p.url) return p.url;
+  const site = p.portalKey && portals.find((x) => x.key === p.portalKey);
+  return site ? "https://" + site.hosts[0] + "/" : "";
 }
 export function portalFor(url) {
   let host;

@@ -46,7 +46,7 @@ try {
   assert.equal((await p.locator("#kpis strong").allTextContents())[3], "—");
   await p.click("#add");
   await p.click("#portals");
-  assert.equal(await p.locator("#publisherList button").count(), 6);
+  assert.equal(await p.locator("#publisherList button").count(), 17);
   await p.keyboard.press("Escape");
   const day = (add) => {
     const d = new Date();
@@ -179,7 +179,7 @@ try {
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS bilingual statistics, journal filter, six links, calendar selection, anonymous downloads, masking, responsive widths, no external requests",
+    "PASS bilingual statistics, journal filter, 17 links, calendar selection, anonymous downloads, masking, responsive widths, no external requests",
   );
 } finally {
   await c.close();

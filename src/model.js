@@ -1,4 +1,5 @@
 import { portalFor, contextURL } from "./portals.js";
+import { addCounts, readCounts, reviewStages } from "./reviews.js";
 export const labels = {
   submitted: ["已提交", "Submitted"],
   screening: ["技术审查", "Technical check"],
@@ -79,6 +80,25 @@ export function normalize(s) {
 export function stage(s, url = "") {
   s = normalize(s);
   const platform = portalFor(url)?.key;
+  if (platform === "frontiers") {
+    if (/^initial validation$/i.test(s)) return "screening";
+    if (/^editorial assignment$/i.test(s)) return "editor";
+    if (/^(?:independent|interactive) review$/i.test(s)) return "review";
+    if (/^review finalized$/i.test(s)) return "complete";
+  }
+  if (/^(?:编辑部初审|初审|初审阶段|收稿审查|形式审查中)$/.test(s))
+    return "screening";
+  if (/^(?:送外审中|专家外审|外审阶段|专家审稿中|同行评议中|复审中)$/.test(s))
+    return "review";
+  if (/^(?:待作者修回|退修待修改|退修待修回|待修回|修改后复审)$/.test(s))
+    return "revise";
+  if (/^(?:终审|等待终审|待定稿会|编委会审定中)$/.test(s)) return "decision";
+  if (
+    /^(?:draft|incomplete|submission incomplete|incomplete submission|awaiting author approval|submission waiting for author's approval|unsubmitted|尚未投稿|未投稿|待提交|草稿|未确认投稿)$/i.test(
+      s,
+    )
+  )
+    return "other";
   if (platform === "em") {
     if (/^completed\s*[-–]\s*accept(?:ed)?$/i.test(s)) return "accepted";
     if (/^completed\s*[-–]\s*reject(?:ed)?$/i.test(s)) return "rejected";
@@ -247,6 +267,7 @@ export function safeURL(s) {
     const u = new URL(s);
     if (
       u.protocol !== "https:" ||
+      portalFor(u.href)?.key === "track" ||
       u.username ||
       u.password ||
       u.port ||
@@ -464,6 +485,24 @@ export function candidate(raw) {
     !/[@<>{}]|https?:|[\u0000-\u001f]/i.test(s)
   );
 }
+export function readingSignature(rows, id) {
+  const status = matching(rows, id);
+  return status
+    ? JSON.stringify([status, readCounts(rows, formatID, id)])
+    : null;
+}
+export function decisionConflict(p, value, url = contextURL(p)) {
+  const prior = stage(p.history.at(-1).text, contextURL(p));
+  const next = stage(value, url);
+  return (
+    (revision(prior) &&
+      !revision(next) &&
+      !["resubmitted", "proof", "accepted", "rejected", "closed"].includes(
+        next,
+      )) ||
+    (finished(prior) && prior !== next)
+  );
+}
 export function updateFromRead(p, read, now) {
   const value = matching(read.rows || [], p.id);
   const reason =
@@ -478,22 +517,19 @@ export function updateFromRead(p, read, now) {
     p.auto = false;
     return "paused";
   }
-  const prior = stage(p.history.at(-1).text, contextURL(p));
   const next = stage(value, contextURL(p));
-  // A lagging page must not silently remove a deadline imported from a decision letter.
-  if (
-    (revision(prior) &&
-      !revision(next) &&
-      !["resubmitted", "proof", "accepted", "rejected", "closed"].includes(
-        next,
-      )) ||
-    (finished(prior) && prior !== next)
-  ) {
+  if (decisionConflict(p, value)) {
     p.problem = "verifyChange";
     p.auto = false;
     return "paused";
   }
-  return pairUpdate(p, value, now);
+  const result = pairUpdate(p, value, now);
+  if (
+    reviewStages.has(next) &&
+    addCounts(p, readCounts(read.rows, formatID, p.id), "page", now)
+  )
+    return "changed";
+  return result;
 }
 
 // A temporary transport problem must not erase a reading or keep retrying indefinitely.

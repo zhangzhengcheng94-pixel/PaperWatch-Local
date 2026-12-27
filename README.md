@@ -4,12 +4,13 @@
 
 **跨期刊投稿状态提醒**　为硕博士、教师和研究人员设计。按站点授权查询，在本机按期刊统计审稿耗时、返修轮次和个人接收率，支持导出日历。支持中文、English、macOS 和 Windows 上的桌面 Chromium 扩展环境。
 
-[Download ZIP · 下载扩展](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.1/PaperWatch-Local-1.2.1.zip) · [中文说明](#中文说明) · [Portal coverage · 站点验证范围](docs/compatibility.md) · [Tests · 测试](#testing) · [MIT](LICENSE)
+[Download ZIP · 下载扩展](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.3.0/PaperWatch-Local-1.3.0.zip) · [中文说明](#中文说明) · [Portal coverage · 站点验证范围](docs/compatibility.md) · [Tests · 测试](#testing) · [MIT](LICENSE)
 
-**1.2.1** · Negative status phrases now go to “Verify status”. The importer rejects mixed date separators. Calendar export skips elapsed alarms and merges case variants of the same event ID.
+**1.3.0** · Filter deadlines, see changes in review counts, compare your own completed reviews, add papers in bulk and take an encrypted backup. [Dark theme](docs/dark.png) · [What to expect on each site](docs/compatibility.md)
 
-**1.2.1** · “无需大修”等否定描述进入“待核对”。导入时拦截混用分隔符的日期。日历导出跳过已过时的提醒，同一事件编号的大小写变体只导出一次。
+**1.3.0** · 临期和逾期优先显示。可查看审稿计数变化、对比个人同刊历史、批量录入和加密备份。[深色预览](docs/dark.png) · [站点验证范围](docs/compatibility.md)
 
+**升级请覆盖原目录后重新加载，勿卸载。** Keep the original extension directory. Replace its files and reload the existing extension. Screenshots use fictional records.
 
 ![Fictitious author dashboard in English](docs/en.png)
 
@@ -22,9 +23,18 @@
 5. If automatic detection misses a table, add the record manually and enter both exact **Custom table headers**. For a fictional table headed “Tracking code” and “Workflow phase”, enter those two labels. Mappings apply per record. If the link expires, leave the URL blank. Use the toolbar when viewing the page or update the record by hand.
 6. Enter the revision deadline from the decision letter, checking the journal's time zone. The extension uses local calendar dates. It reminds once per observed window at 7, 3, 1, 0 days and overdue. Recheck the date for each round. Status changes between stages generally clear the old due date. Deadline alerts also work without site access.
 
-## New in 1.2
+## Using the 1.3 dashboard
 
-- **Author portals** opens a chooser for Elsevier, Springer Nature, Wiley, IEEE, ACS and MDPI. Click a name to visit the official site. The extension recognizes common field layouts and includes portal-specific rules. **The [test matrix](docs/compatibility.md) covers public entry points and fictional authenticated views. Actual signed-in layouts remain unverified.**
+- **Triage.** Select a count to see overdue and next-seven-day deadlines, revision requests without a date, problems and unknown statuses, or long waits. These groups can overlap. Guide lets you choose 14, 30 (default), 60 or 90 days since a status or review count changed. An unchanged check does not restart the clock. No email is sent.
+- **Review progress.** The reader can capture explicit numbers for invitations sent, reviewers who agreed and reports completed. You can also enter all three under Edit. Keep lower bounds like `2+`. A change from one complete reading to another during the same status can trigger an alert. This leaves the stage start unchanged. Under a new status, counts start afresh. Reports do not establish acceptance. See [the test matrix](docs/compatibility.md) for the limits of individual fields.
+- **Your journal history.** During the first observed review, compare elapsed time with your own median from three or more other papers in the same journal. Each contributes only its first complete observed review span, including archived papers. Mid-review starts, missing endpoints and truncated histories are excluded. This sample omits still-open reviews and cannot predict the decision date.
+- **Bulk intake.** Select manuscripts from a detected list, or paste up to 100 spreadsheet rows without a heading. Use tab-separated columns in this order — journal, ID, current status, submission date, optional revision deadline and optional alias. Use YYYY-MM-DD. Leave the deadline column blank to keep only an alias. Correct flagged rows before saving. Scheduling stays off.
+- **Find and archive.** Group by journal, sort by activity, or search for the old ID of a revised paper. Archive a closed paper from its timeline. It still counts in Statistics and backups. In Archived, open the timeline to bring it back.
+- **Data tools.** Save a password-protected `.pwl` file of your records, including aliases and histories, up to 10 MiB. Use a long, unique passphrase of at least 12 characters and store it separately. There is no recovery service. Restore previews matches, skips matching keys or the same journal and current or previous ID, and only adds new records. Check calendar dates, re-enter dashboard URLs and authorize sites again. A separate Markdown report exports the filtered view in plain text. It uses codes by default. Dates and outcomes can still be sensitive. The optional identified copy includes journals, IDs, aliases and original wording.
+- **Author portals.** 17 links lead to portal home or help pages. The extension has 22 site profiles for interpreting visible fields. Tests use fictional layouts. It cannot sign in, solve verification challenges or fetch a private record from an ID alone.
+
+## Checks, statistics and calendar
+
 - **Check scheduled papers** runs all enabled schedules now. Papers sharing a URL use one visit. The extension compares two readings before updating. A pause keeps the last successful reading. If the site only works in an open tab, capture the current record from the toolbar. When offered, choose **Observe the original tab only** and leave any temporary URL blank. This reads a self-updating top-level document every 15 minutes without refreshing it. It cannot discover server changes on a static page. Reconnect after closing, reloading, navigation or browser restart.
 - **Statistics** uses all local records or one selected journal. See median submission-to-review or direct-decision time, median completed review span, distinct revision rounds and your personal acceptance rate. Each duration shows its sample size. Unknown and incomplete intervals are omitted. The denominator for acceptance is explicit acceptances plus rejections. A publication without an acceptance record does not count. The rate describes your records and cannot predict a journal's decision.
 - **Confirmed first external review** in Edit accepts dates supplied by the journal. The date sent gives the time before external review. Add the end date for the first external review duration. The two medians are separate from observed portal stages. A change may have occurred between checks.
@@ -35,7 +45,7 @@
 ![Fictional decision fields in a local dialog](docs/notice-en.png)
 
 - **Import notice** is a fallback when a publisher only sends email or uses short-lived links. Paste labelled fields from a single message, one per line. Include Manuscript ID and Status or Decision. Submission date and Revision due are optional. Use a date like 2028-05-01 or 1 May 2028. No inbox access or clipboard permission is requested. The parser has a 12,000-character limit, rejects conflicting fields and does not follow links. Inspect the proposed record before saving. Delete any other text and never paste a private tracking link.
-- **Preserve the deadline.** If a page reverts from a revision request to an earlier review stage, the app keeps the current decision and deadline and pauses for review. Final decisions also require confirmation before a conflicting stage replaces them. Check the letter yourself. Explicit revision submission or a terminal result can close the current deadline.
+- **Preserve the deadline.** If a page reverts from a revision request to an earlier review stage, the app keeps the current decision and deadline and pauses for review. When a manual edit, captured page or pasted notice contradicts a protected decision, check the original letter and confirm before saving. Check the letter yourself. Explicit revision submission or a terminal result can close the current deadline.
 - **Link revised ID.** If the journal already assigned a different number to a submitted revision, open Status history, then Link revised ID. Confirm the new ID. The local record keeps its timeline including the ID change, clears the previous deadline and pauses scheduling. Check the revised entry on the site before re-enabling. For an unchanged ID, edit the status in the existing record.
 - **Retries.** Temporary offline, timeout or loading failures delay an enabled schedule by 30 minutes, then two hours, before pausing on a third failure. The last confirmed reading stays visible. A successful check resets the counter. Permission problems, challenges and identification conflicts require attention immediately.
 - **Upgrade in place.** Keep the existing extension folder path, extract the updated files into that folder, then use Reload in the browser extension manager. Uninstalling or installing into a different folder can lose access to the previous local data. The visibility preference now survives refresh.
@@ -74,9 +84,18 @@ The dashboard retains original status wording alongside 16 bilingual categories.
 7. 返修期限请按决定信及期刊时区换算为本机日期后填写。进入剩余 7、3、1 天、当天和逾期区间时各提醒一次，未联网也可提醒。状态跨阶段变化时旧期限通常会清空，请每轮复核。时间线表示首次观察到变化的时间。点「状态时间线」可移除稿件。
 8. 已验证通用页面结构和本机查询流程。不同期刊的页面结构、权限和自动访问条款不同，**未逐家使用真实投稿账号验证**。上表给出了不同投稿系统的作者入口参考。
 
-### 1.2 版新增功能
+### 1.3 版使用方法
 
-- **出版商入口** 可打开 Elsevier、Springer Nature、Wiley、IEEE、ACS 和 MDPI 的官方入口。程序按站点匹配表头、稿件卡片和状态名称。已检查公开入口并使用虚构页面测试，登录后的具体期刊页面仍待验证。详见[站点验证范围](docs/compatibility.md)。
+- **先看待办。** 点击看板数字，分别查看七天内截止及逾期、缺少返修期限、查询异常或状态不明、久未变化的记录。同一篇可能出现在多组。默认 30 天没有状态或审稿计数变化时提示核对，可在「使用说明」改为 14、60 或 90 天。重复查到相同状态不会重新计天，也不会代发催稿信。
+- **查看审稿进度。** 网页明确列出邀请数、同意数和已交报告数时，程序尝试一起读取，也可在编辑页手动填三项。保留 `2+` 等下限。状态没变而计数改变时可以提醒，原审稿时长继续累计。新状态从头记录计数。报告数不能证明文章录用。
+- **比较个人同刊历史。** 首段审稿期间，若同刊另有至少 3 篇完整记录，卡片显示已观察天数、同刊中位数及样本量。每篇只取第一个起止可辨的审稿时段。已归档稿件也参加，排除中途开始、历史截断及仍未结束的时段。结果反映个人已完成记录，不能预测决定时间。
+- **批量添加。** 在识别到多篇稿件的页面勾选条目，或从表格复制最多 100 行，不含表头。列顺序为期刊、稿号、状态、投稿日期、返修截止日、别名。后两列选填，只填别名时保留空的截止日列。日期用年-月-日。标记的问题行须先更正，保存后定时查询保持关闭。
+- **分组与归档。** 可按期刊分组或按最近变化排序，能用旧稿号搜索。已结束的记录可在时间线中归档，仍计入统计和备份。需要时在「已归档」展开时间线移回。
+- **数据管理。** 所有稿件都可备份到加密的 `.pwl` 文件，包含别名、日期及历史，上限 10 MiB。使用至少 12 个字符的独立长口令，单独保管，遗失无法找回。恢复前预览，遇到相同记录标识或同一期刊的新旧稿号重叠时跳过。恢复只新增，不覆盖。核对日期后，重新填写查询网址、授权并启用计划。按筛选结果导出的 Markdown 报告是明文，默认使用代号，日期和结果仍可能敏感。勾选详细版才含期刊、稿号、别名和状态原文。
+- **出版商入口。** 提供 17 个官网或帮助页入口，针对 22 组站点设置可见字段识别规则。支持程度取决于登录后的网页结构。详见[站点验证范围](docs/compatibility.md)。
+
+### 查询、统计与日历
+
 - **查询已启用的稿件** 可立即检查所有已启用定时查询的记录。两次读取一致才更新。遇到临时页面，可在显示稿号和状态时点扩展图标，留空临时网址，若有「仅跟踪刚才打开的标签页」可勾选。每 15 分钟读取原页面，不刷新。只有网页自己更新时才能发现变化。关闭、重载、跳转或浏览器重启后需要重新绑定。
 - **投稿统计** 可按期刊查看初审和审稿时长中位数、返修轮次和个人接收率。初审从投稿日算到首次观察到进入审稿或直接决定，审稿时长只统计有起点和终点的时段。每项显示有效样本量。连续修改要求只算一轮。个人接收率为明确接收数除以明确接收与拒稿之和，仅反映本机记录，不能据此预测期刊录用概率。
 - **已核实的首轮外审日期** 在编辑页选填。期刊明确给出送外审日时，可以计算送审前耗时。再填结束日即可统计首轮外审时长。两项与页面观察值分别列出。仅凭 Under Review 无法确定外审开始日期。
@@ -87,12 +106,15 @@ The dashboard retains original status wording alongside 16 bilingual categories.
 ![本机导入通知，虚构字段](docs/notice-zh.png)
 
 - **导入通知**　没有固定网址时，点「导入通知」，只粘贴一篇稿件的带标签字段。稿号和决定或状态必填，投稿日期及返修截止日选填。支持中文日期、英文月份和年在前的数字日期。上限 12,000 字符，不读取邮箱或剪贴板，不访问粘贴的链接。字段冲突或无法识别时请手动核对。保存前请确认期刊、稿号与时区。
-- **保护返修决定**　网页从返修退回审稿阶段时保留原决定和期限，请核对正式决定信。终稿结论与页面冲突时也会停止自动覆盖。
+- **保护返修决定**　网页从返修退回审稿阶段时保留原决定和期限，请核对正式决定信。终稿结论与页面冲突时也会停止自动覆盖。手工编辑、导入旧通知或读取当前页遇到冲突时，需核对决定信并确认才会更改。
 - **登记修回新稿号**　如果修回已提交且期刊更换了稿号，展开「状态时间线」，确认登记新稿号。保留旧记录，清除上一轮期限，并暂停定时查询。核对新页面后再启用。稿号未变时直接编辑原记录。
 - **失败重试**　定时查询遇到断网、超时或页面持续加载时，分别延后 30 分钟和 2 小时重试。连续第三次仍失败才暂停。权限、登录和识别冲突需要立即人工核对。
 - **更新旧版本**　保留原文件夹路径，将新版文件解压覆盖到原目录，在浏览器扩展管理中点「重新加载」。卸载或更换目录可能无法访问原有记录。本版的隐私遮挡偏好会在刷新后保留。
 
 ## Privacy · 隐私
+
+- Encryption applies to the portable backup file only. The extension uses Web Crypto with AES-256-GCM, a new salt and IV per file and PBKDF2-HMAC-SHA-256 with 600,000 iterations. The application does not store your backup passphrase. Records on this device remain in browser storage. No query URL, tab binding or grant is included in a backup. Keep secrets out of free-text fields. Each status retains the last 30 count observations.
+- 加密仅用于备份文件，当前浏览器内的记录仍按原方式保存在本地。程序不保存备份口令，不将查询网址、标签页绑定或站点授权写入备份。每条状态最多保留最近 30 次计数记录。请勿在别名等文本字段中填入私密链接或口令。
 
 - No telemetry, developer backend, synced extension storage or external scripts. Statistics are calculated locally. A calendar file is created only on request. The extension uses the current browser session on sites you authorize. It does not request cookie access or store a password. Publisher sites still receive ordinary page requests and can redirect or load their own resources. Browser history may record visits. Never use an action, invitation, payment or secret link. The URL filter cannot detect every unsafe link.
 - Notice parsing retains only the fields you confirm. Pasted source text is cleared when parsing succeeds or the dialog closes. Clicking the toolbar on an HTTPS page reads visible fields locally. Candidate pairs and a permitted URL are passed through temporary session storage and removed when the dashboard reads them. For open-tab observation, the session keeps a tab ID, document and navigation identifiers, site origin and manuscript ID while bound. Saved records include the journal, ID, optional alias and URL, platform label, settings, dates and up to 150 status observations. These are local to the profile, without separate encryption. Use separate browser profiles for different accounts. Hiding details is a display option. Use the browser's extension settings to revoke grants. Removing the last record for a site also requests revocation. Uninstalling can erase records.
@@ -111,7 +133,7 @@ npm run test:ui
 python3 tools/package.py
 ```
 
-Tests use invented examples only. The unpacked extension is first loaded without site grants. Temporary copies simulate host grants, invoke the toolbar handler and intercept notification payloads. See [test details](docs/compatibility.md) for the six-site simulation. A loopback HTTPS server serves fictional dashboards with an ephemeral certificate. Browser alarms, script injection, grouping, ID conflicts, custom columns, deadline reminders and session failures run inside a temporary Chromium profile. System notification delivery and real journal accounts require local verification.
+Tests use invented examples only. The unpacked extension is first loaded without site grants. Temporary copies simulate host grants, invoke the toolbar handler and intercept notification payloads. See [test details](docs/compatibility.md) for the multi-site simulation. A loopback HTTPS server serves fictional dashboards with an ephemeral certificate. Browser alarms, script injection, grouping, ID conflicts, custom columns, deadline reminders and session failures run inside a temporary Chromium profile. System notification delivery and real journal accounts require local verification.
 
 测试使用虚构案例、独立的 Chromium 配置和本机 HTTPS 模拟站点。自动测试检查扩展生成的通知内容，未验证各操作系统是否实际弹出通知。当前发布前实测环境为 macOS。Windows 与 Edge 请按上面的步骤在本机验证。
 
@@ -120,6 +142,6 @@ Tests use invented examples only. The unpacked extension is first loaded without
 
 ### Optional upgrade test · 可选升级测试
 
-After packaging, run `node test/upgrade.mjs /path/to/PaperWatch-Local-1.2.0.zip` with the [original 1.2.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.0/PaperWatch-Local-1.2.0.zip) and the `unzip` utility. This macOS test checks the old ZIP digest, creates a temporary browser profile, saves an invented record in 1.2.0, updates that folder and checks for the identical ID, history and deadline in 1.2.1.
+After packaging, run `node test/upgrade.mjs /path/to/PaperWatch-Local-1.2.1.zip` with the [original 1.2.1 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.1/PaperWatch-Local-1.2.1.zip) or [1.2.0 ZIP](https://github.com/zhangzhengcheng94-pixel/PaperWatch-Local/releases/download/v1.2.0/PaperWatch-Local-1.2.0.zip). The script checks the old file digest and updates a temporary installation in place. It uses the `unzip` utility.
 
-构建后，可在 Mac 上用上述命令及旧版官方 ZIP 运行升级测试。脚本校验旧包散列值，在临时配置中创建虚构稿件，原位置更新并核对扩展 ID、历史和截止日，不使用日常浏览器配置。
+构建后，可在 Mac 上用上述命令及旧版官方 ZIP 运行升级测试。脚本校验旧包散列值，在临时配置中创建虚构稿件，原位置更新并核对扩展 ID、记录、历史和截止日，不使用日常浏览器配置。
